@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mosaic Explained</title>
+<style>
+:root {
+  --bg:#faf8f5; --surface:#ffffff; --ink:#1f1d1a; --muted:#6b665e; --line:#e4dfd6;
+  --accent:#d9572b; --accent-soft:#fbe9e2; --code-bg:#f3efe8; --ok:#1d7a46; --bad:#c0392b;
+  --term-bg:#14161a; --term-bar:#23262d; --term-ink:#d7dae0; --term-dim:#7b8190; --term-prompt:#7bd88f; --term-err:#f0b35c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#16140f; --surface:#1f1c16; --ink:#efebe3; --muted:#a49d90; --line:#352f26;
+    --accent:#ff8a5c; --accent-soft:#3a251c; --code-bg:#14110c; --ok:#5fd18d; --bad:#ff7b6b;
+  }
+}
+:root[data-theme="dark"] {
+  --bg:#16140f; --surface:#1f1c16; --ink:#efebe3; --muted:#a49d90; --line:#352f26;
+  --accent:#ff8a5c; --accent-soft:#3a251c; --code-bg:#14110c; --ok:#5fd18d; --bad:#ff7b6b;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:960px; margin:0 auto; padding:0 16px 80px; }
+header.top { padding:48px 0 24px; }
+header.top .tag { color:var(--accent); font-weight:600; font-size:14px; letter-spacing:.08em; text-transform:uppercase; }
+h1 { font-size:clamp(30px,6vw,44px); line-height:1.1; margin:8px 0 12px; }
+h2 { font-size:28px; margin:56px 0 8px; line-height:1.2; }
+h3 { font-size:20px; margin:0 0 6px; font-family:ui-monospace,Menlo,Consolas,monospace; }
+p { margin:0 0 12px; }
+.lead { color:var(--muted); font-size:19px; max-width:62ch; }
+nav.toc { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); margin:0 -16px; padding:10px 16px; display:flex; gap:8px; overflow-x:auto; white-space:nowrap; }
+nav.toc a { color:var(--muted); text-decoration:none; font-size:14px; padding:4px 10px; border-radius:99px; border:1px solid var(--line); background:var(--surface); }
+nav.toc a:hover { color:var(--accent); border-color:var(--accent); }
+code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.9em; background:var(--code-bg); padding:1px 6px; border-radius:4px; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+.card h4 { margin:0 0 8px; font-size:17px; }
+.card ul { margin:0; padding-left:20px; }
+.card li { margin:4px 0; }
+.steps { counter-reset:s; list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+.steps li { counter-increment:s; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px; }
+.steps li::before { content:counter(s); display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; margin-bottom:8px; }
+table { width:100%; border-collapse:collapse; background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:16px; }
+th,td { text-align:left; padding:10px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { background:var(--code-bg); font-size:14px; color:var(--muted); }
+tr:last-child td { border-bottom:0; }
+.scroll { overflow-x:auto; }
+.results { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+.results figure { margin:0; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px; }
+.results img { width:100%; height:auto; display:block; image-rendering:pixelated; border-radius:6px; }
+.results figcaption { font-size:15px; color:var(--muted); margin-top:8px; }
+.note { background:var(--accent-soft); border-left:4px solid var(--accent); padding:12px 16px; border-radius:0 8px 8px 0; margin:16px 0; }
+/* terminal */
+.term { background:var(--term-bg); border-radius:12px; overflow:hidden; box-shadow:0 6px 24px rgba(0,0,0,.18); }
+.term .bar { background:var(--term-bar); padding:10px 14px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.dot { width:12px; height:12px; border-radius:50%; display:inline-block; }
+.term .title { color:var(--term-dim); font:13px ui-monospace,Menlo,Consolas,monospace; margin-left:6px; flex:1; min-width:140px; }
+.term button { font:600 13px system-ui,sans-serif; border:1px solid #3a3f4a; background:#2d313a; color:#e6e8ec; padding:5px 12px; border-radius:6px; cursor:pointer; }
+.term button:hover { background:#3a3f4a; }
+.term button:focus-visible { outline:2px solid var(--term-prompt); outline-offset:2px; }
+#screen { margin:0; padding:16px; height:460px; overflow:auto; color:var(--term-ink); font:14px/1.55 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; word-break:break-word; }
+#screen .prompt { color:var(--term-prompt); }
+#screen .note { background:none; border:0; padding:0; margin:10px 0 2px; color:var(--term-dim); border-radius:0; }
+#screen .err { color:var(--term-err); }
+#screen .ok { color:var(--term-prompt); font-weight:700; }
+#screen .bad { color:#ff7b6b; font-weight:700; }
+.cursor { display:inline-block; width:8px; height:15px; background:var(--term-ink); vertical-align:-2px; animation:blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity:0; } }
+.legend { font-size:14px; color:var(--muted); margin-top:10px; }
+/* lesson rows */
+section.fn { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:20px; margin:18px 0; scroll-margin-top:60px; }
+.intro { color:var(--muted); }
+.row { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:16px; padding:12px 0; border-top:1px dashed var(--line); align-items:start; }
+.row pre { margin:0; background:var(--code-bg); border-radius:8px; padding:10px 12px; white-space:pre-wrap; overflow-wrap:anywhere; font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace; }
+.row pre code { background:none; padding:0; font-size:inherit; }
+.row p { margin:0; font-size:16px; }
+@media (max-width:720px) { .row { grid-template-columns:1fr; gap:8px; } #screen { height:380px; font-size:12.5px; } }
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 4px; }
+.chips a { color:var(--muted); text-decoration:none; font:14px ui-monospace,Menlo,Consolas,monospace; padding:3px 10px; border-radius:99px; border:1px solid var(--line); background:var(--surface); }
+.chips a:hover { color:var(--accent); border-color:var(--accent); }
+footer { margin-top:64px; color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="tag">SEN-102 Final Project</div>
+  <h1>Image Mosaic, explained line by line</h1>
+  <p class="lead">What you need before writing it, the real result of running it, a terminal replay you can play, and a reason for every line of <code>mosaic_theerapat.py</code>.</p>
+</header>
+
+<nav class="toc">
+  <a href="#need">What you need first</a>
+  <a href="#result">Result</a>
+  <a href="#terminal">Terminal replay</a>
+  <a href="#lines">Line by line</a>
+  <a href="#codes">Exit codes</a>
+  <a href="#honest">Honest notes</a>
+</nav>
+
+<h2 id="need">1. What you need first</h2>
+<p>Before writing a single line, these four things have to be ready.</p>
+<div class="cards">
+  <div class="card"><h4>On your computer</h4><ul>
+    <li>Python 3 (this ran on 3.13)</li>
+    <li>Pillow 9.1 or newer: <code>python -m pip install Pillow</code></li>
+    <li>A terminal, to run the program and read the exit code with <code>echo $?</code> (<code>echo %errorlevel%</code> on Windows)</li>
+  </ul></div>
+  <div class="card"><h4>From the assignment sheet</h4><ul>
+    <li>Five arguments, in this order: source, icon folder, kernel_size, icon_size, output</li>
+    <li>Exit codes 0 to 6 (table below)</li>
+    <li>Never crash, never leave a half written file</li>
+    <li>Only Pillow is allowed for images. The matching logic must be yours</li>
+    <li>Hand in: one file named <code>mosaic_[yourname].py</code>, a header comment with your improvement, and a 3 to 5 sentence reflection</li>
+  </ul></div>
+  <div class="card"><h4>Python skills used</h4><ul>
+    <li>Functions and return values</li>
+    <li>Loops, <code>if</code>, and <code>min</code></li>
+    <li>Lists, tuples, dictionaries</li>
+    <li><code>try</code> / <code>except</code> / <code>raise</code></li>
+    <li><code>sys.argv</code> and <code>sys.exit</code></li>
+  </ul></div>
+  <div class="card"><h4>Test material</h4><ul>
+    <li>One source image, here 150 by 110 so the sides are not a multiple of the kernel size 8</li>
+    <li>An icon folder with mixed sizes and one <code>.txt</code> file inside</li>
+    <li>An empty icon folder, a fake <code>.png</code>, a missing path</li>
+    <li>All of these are in the <code>demo</code> folder</li>
+  </ul></div>
+</div>
+
+<h3 style="margin-top:32px;font-family:inherit">The plan in four steps</h3>
+<ol class="steps">
+  <li><b>Load the icons.</b> Open each file in the folder, skip anything that is not an image, and save its average color.</li>
+  <li><b>Cut the source.</b> Walk across the source image in K by K patches. Edge patches can be smaller.</li>
+  <li><b>Match.</b> For each patch, pick the icon whose average color is closest.</li>
+  <li><b>Paste and save.</b> Resize the icon to icon_size, paste it into a new image, and save the file safely.</li>
+</ol>
+
+<h3 style="margin-top:32px;font-family:inherit">Your own design choices (spec section 3.1)</h3>
+<div class="scroll"><table>
+  <tr><th>The spec leaves this to you</th><th>What this program does</th></tr>
+  <tr><td>How to store the icon database</td><td>A list of pairs: (icon image, average color)</td></tr>
+  <tr><td>Left-over pixels</td><td>Edge patches are cut smaller and still get a full tile. Nothing is thrown away</td></tr>
+  <tr><td>Tie-breaking</td><td>The first icon in sorted file name order wins</td></tr>
+  <tr><td>When icons are resized</td><td>Only when first needed, then cached in a dictionary</td></tr>
+  <tr><td>Non-image files in the icon folder</td><td>Skipped without any error</td></tr>
+</table></div>
+
+<h2 id="result">2. The result</h2>
+<p>The source image is 150 by 110. With kernel_size 8 that is 19 columns and 14 rows. 150 and 110 are not multiples of 8, so the last column and the last row are only 6 pixels wide or tall. They still get a full tile (that is the left-over pixel policy). With icon_size 16 the mosaic is 304 by 224, a clean multiple of 16, which is what the automated check tests.</p>
+<div class="results">
+  <figure><img alt="The source image: a sunset with dark hills" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJYAAABuCAIAAABKon3BAAAFcklEQVR4nO2dS2xUVRjHzyXd8ai8FPqYViCEQIxR48KoiIgVQQ0RI1hq7XtKeWgQsCK2tGAwcYVgodBCQxpiGjBGTUXUCiWuXLgwGmN8TKelorw6LbrsuLjJzTidO3PPPY97vs7/l1lMZ+455/vml/+5p9NFrXjbOgYokzMeD7oEIEbOeNwKugYgBFJIHqSQPEgheXLGGVJIG6SQPLgXkgcpJA9SSB4cZ8iDjZQ82EjJgxTKpKDybre3hk79oWhRpFACoarijNc4dqMnI3JXRwqFKK4u5h1i+450RmTVgBOpTxZUF4kMt93/3jkgXglS6IdFNUL+HBZUF/3aIWoR90JuFteGJM62qKbolxNRkRmQQj6W1Mn0Z7O4NvTzcf8WkUIOloYLFc28pC70U/ugv7E5cRxnvLEsXKB0/qXhwh/bh3wMxEbqiXvq1fqzWRYu+OEYt0VspGbhQwdSmJn7GvK1rXXv5vzv265wDUEKjYPXCFKYgQe35mle8YEted8dGfZ+Pb5gMxEuKUihiXBJwb0wHQ9vnxfIug9tm//t+1c9XowUGop3L0ihoXj3guOMoXj3go3UULCRkodnI0UKjQQpJA9SSB6eFOJE6s6n7914dtfsQNZlOJGSBl+wkYdLClKYgXPv3lzfOEvzilzXI4XGwWtkSpxZeKR/9BwcUSMrBT0HR3jLw0ZqFj50YCP1xJl3YqVv5WpYxfvvEg5IoVe6D8TK9iq02H0g5m8gUsjB6f2j5W/PUDSzj/zZIIV8dLWOVjRJttjVOioyHF+wcXOydayqabrE2XznzwYp9ENHy1hNswSLHS1j4pPgXuiT4/tuM8bq9k0TGS6YPxukUIhjzbcZY/UtHCLtIRJBCiXQ1vSP/aShdWrGa6QkLxEcZ2RypOlf9zdVfc7YSMmDjZQ8+lJ4KHL51eJHNS2WTehI4eGBfvvJochlxti2ouWqV8wqlKfwg2h/0iuHB/q3hGBRGgpPpEejl9zesr1uDj2maOmsQkkK2wdd5SVyNHopXEjYYvugEfVb+6t2SJzuxNBFH6NqC1ZIrEEDSW0GW7/VUilNYeeViyLDq/NXyKlDJWl6DKp+q7nidfFZTg1/Iz4JY6wy73Ep86jAY4/6W7CaKnaKjO8a7pNVikNF3krpc4rgo0edLVh7X/Gp8PSf8uU5lM83wqJgj3q6sPaU7/IxrPvq19JLmUjZvCc0rJISiQ2q7sJqfJlP4Zm/dMhzKL1Lt0VFDaprxNpdttvjpR/+/ZWiIjKy8c5VGlbR0KCKRqydmzIr7LkWmLxEXpyrUKTOHuU2Yu3Y9Eb6K85e+1LieoK8MPdJ6XMG1aCsXqzXSl0VfnTdIHmJPD9HTvMmNCjei7X9pcaJr35844LgvKpZN7tEZLhRDQr2Ym3d+D+Fn9w0qLeMPDeLu3ljG/TRi43VsOFN54fPbn0hqR6tPDPzKS+XkejOYy+JWPUb9jDGem+dV1CPPtbMXJ3mXXLdpW8nCStUcr+6UjSz+o7kzs+PEJOXyMR2UjKpFDLGSnKftp9ciH0ebCWycDpyY7IpnKysmuEqEgopsXL6mokvTtFfR0piv10PugQC9I319o31jsdZ4iPIFLppy104R3MlFFk+ba39RKtC3qjBZUYembpWuUJZOyR0upEjfUZFdzVnWrhMQo5CnYcRuEzCp0ITDpBwacOh0ARtKckelykVpFNorDM3EgsmrZPrk09WSE6bG1SiKf6BW7kL5f+jdjMJ1qW6bMj/pcJYtOVS806WRQodZN0yDbnpZKPCRDxG0xBbKcl2hQ4mS0qPKX9sAr6BQvJAIXmgkDxQSB4oJA8UkgcKyQOF5IFC8kAheaCQPFBInv8AyW9g8Gph2CMAAAAASUVORK5CYII="><figcaption><b>Source</b> (150 by 110)</figcaption></figure>
+  <figure><img alt="Plain mosaic made of colored icon tiles" src="data:image/png;base64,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"><figcaption><b>Plain mosaic</b> (304 by 224). Run 1</figcaption></figure>
+  <figure><img alt="Mosaic blended with the original" src="data:image/png;base64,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"><figcaption><b>With --blend 0.35</b>. Run 2. The sun and the hills show through</figcaption></figure>
+</div>
+<p class="note">The icons here are only simple colored circles I made for testing, so the mosaic looks blocky. With real photo icons and a small kernel_size, it looks like a proper photo mosaic.</p>
+
+<h2 id="terminal">3. Terminal replay</h2>
+<p>This is the real output from running the program, played back. Every exit code in the spec is in here.</p>
+<div class="term" role="region" aria-label="Terminal replay">
+  <div class="bar">
+    <span class="dot" style="background:#ff5f56"></span><span class="dot" style="background:#ffbd2e"></span><span class="dot" style="background:#27c93f"></span>
+    <span class="title">paint@laptop: ~/mosaic</span>
+    <button id="play" type="button">Pause</button>
+    <button id="speed" type="button">Speed 1x</button>
+    <button id="skip" type="button">Skip to end</button>
+    <button id="restart" type="button">Restart</button>
+  </div>
+  <div id="screen" aria-live="off" tabindex="0"></div>
+</div>
+<p class="legend">Green is a command you type. Orange is the error message the program prints to stderr. The number after <code>echo $?</code> is the exit code.</p>
+
+<h2 id="lines">4. Why each line is there</h2>
+<p>Left side is the code. Right side is the reason. Read it top to bottom, in the same order as the file.</p>
+<div class="chips"><a href="#header">The header comment</a><a href="#imports">Imports</a><a href="#read_rgb">read_rgb</a><a href="#average_color">average_color</a><a href="#load_icons">load_icons</a><a href="#closest_icon">closest_icon</a><a href="#build_mosaic">build_mosaic</a><a href="#save_mosaic">save_mosaic</a><a href="#positive_integer">positive_integer</a><a href="#main">main</a><a href="#entry">The last two lines</a></div>
+
+<section id="header" class="fn"><h3>The header comment</h3><p class="intro">The spec asks for a header comment with your name, a short description of your improvement, and a short reflection paragraph. All of it sits in the docstring at the top of the file.</p><div class="row"><pre><code>&quot;&quot;&quot;SEN-102 Image Mosaic Final Project
+Name: Theerapat Arjaree</code></pre><p>A triple-quoted string at the very top of a file is called a docstring. Python ignores it when running, so it works as a comment. The name goes first because the spec asks for it.</p></div>
+<div class="row"><pre><code>Improvement: --blend FRACTION (optional, 0 to 1 ...</code></pre><p>This explains the one original addition beyond the spec. You will need to explain it at the interview, so it is written in plain words.</p></div>
+<div class="row"><pre><code>Reflection (Session 1 GenAI time capsule vs this implementation): ...</code></pre><p>The spec allows the 3 to 5 sentence reflection inside the header comment or in reflection.txt. I put it here so it is one file to hand in. It has exactly 5 sentences.</p></div></section>
+<section id="imports" class="fn"><h3>Imports</h3><p class="intro">Imports bring in tools that other people already wrote. This program uses five from Python itself and one outside library, Pillow.</p><div class="row"><pre><code>import os</code></pre><p>Needed for one thing only: <code>os.replace</code>, which moves the finished temp file onto the output name.</p></div>
+<div class="row"><pre><code>from pathlib import Path</code></pre><p><code>Path</code> turns a plain string like <code>"demo/icons"</code> into an object that knows how to check <code>.is_file()</code>, list a folder, and read a file extension.</p></div>
+<div class="row"><pre><code>import re</code></pre><p>Regular expressions. Used once, to check that a number is made of digits only.</p></div>
+<div class="row"><pre><code>import sys</code></pre><p>Gives access to <code>sys.argv</code> (the arguments typed in the terminal), <code>sys.exit</code> (set the exit code) and <code>sys.stderr</code> (where error messages go).</p></div>
+<div class="row"><pre><code>from tempfile import NamedTemporaryFile</code></pre><p>Makes a temporary file with a random name. It is used so the real output file is never half written.</p></div>
+<div class="row"><pre><code>import warnings</code></pre><p>Lets the program change how Python warnings behave. Needed to catch Pillow's giant-image warning.</p></div>
+<div class="row"><pre><code>try:
+    from PIL import Image
+except ImportError:
+    sys.exit(&quot;Install Pillow with: python -m pip install Pillow&quot;)</code></pre><p>Pillow is the only outside library the spec allows. If it is not installed, the program prints one helpful line and stops, instead of showing a long traceback. A small catch: <code>sys.exit</code> with text exits with code 1.</p></div></section>
+<section id="read_rgb" class="fn"><h3>read_rgb(path): open one image safely</h3><p class="intro">Used twice: once for the source image and once for every file in the icon folder. Every image comes out in the same format, plain RGB.</p><div class="row"><pre><code>def read_rgb(path):</code></pre><p>A function that takes a <code>Path</code>. Small functions like this are what the Code quality marks (25 points) ask for.</p></div>
+<div class="row"><pre><code>if not path.is_file():
+    raise OSError(&quot;Expected a regular image file&quot;)</code></pre><p>Stops early if the path does not exist or is a folder. <code>raise</code> sends the problem up to <code>main</code>, which turns it into the right exit code.</p></div>
+<div class="row"><pre><code>with warnings.catch_warnings():</code></pre><p>Opens a small area where warning rules can be changed. When the area ends, the rules go back to normal.</p></div>
+<div class="row"><pre><code>warnings.simplefilter(&quot;error&quot;, Image.DecompressionBombWarning)</code></pre><p>Pillow only prints a warning when an image is suspiciously huge. This line turns that warning into a real error, so a giant image gets exit code 1 instead of eating all the memory.</p></div>
+<div class="row"><pre><code>with Image.open(path) as image:</code></pre><p>Opens the image file. The <code>with</code> closes the file again when the block ends, even if there is an error.</p></div>
+<div class="row"><pre><code>return image.convert(&quot;RGB&quot;)</code></pre><p>Changes every kind of image (PNG with transparency, grayscale, palette) into three channels: red, green, blue. It also reads all the pixels, so a broken file fails here and not later.</p></div></section>
+<section id="average_color" class="fn"><h3>average_color(image): the color of a whole image</h3><p class="intro">This is the heart of the matching. Each patch and each icon is reduced to one color: the average of all its pixels.</p><div class="row"><pre><code>def average_color(image):</code></pre><p>Takes an RGB image and returns three numbers.</p></div>
+<div class="row"><pre><code>red = green = blue = 0</code></pre><p>Three running totals, all starting at zero.</p></div>
+<div class="row"><pre><code>    if hasattr(image, &quot;get_flattened_data&quot;):
+        pixels = image.get_flattened_data()
+else:
+        pixels = image.getdata()</code></pre><p>Newer Pillow versions renamed <code>getdata</code> to <code>get_flattened_data</code> and warn if you use the old name. This checks which one exists, so the code runs without warnings on both.</p></div>
+<div class="row"><pre><code>for r, g, b in pixels:
+    red += r
+    green += g
+    blue += b</code></pre><p>Goes through every pixel. Each pixel is a tuple of three numbers, which Python unpacks into <code>r</code>, <code>g</code>, <code>b</code>. Each channel is added to its total.</p></div>
+<div class="row"><pre><code>count = image.width * image.height</code></pre><p>The number of pixels in the image.</p></div>
+<div class="row"><pre><code>return red / count, green / count, blue / count</code></pre><p>Total divided by count gives the average. It uses <code>/</code> so the answer is a decimal number and nothing is rounded away.</p></div></section>
+<section id="load_icons" class="fn"><h3>load_icons(folder): build the icon database</h3><p class="intro">Spec section 3.1 says how to store the icon database is your own design. This program stores a list of pairs: (the icon image, its average color).</p><div class="row"><pre><code>def load_icons(folder):
+    icons = []</code></pre><p>Start with an empty list.</p></div>
+<div class="row"><pre><code>for path in sorted(folder.iterdir()):</code></pre><p><code>iterdir()</code> lists everything inside the folder. If the folder does not exist, this line raises an error, which becomes exit code 2. <code>sorted</code> makes the order the same on every run, which matters for the tie-break rule later.</p></div>
+<div class="row"><pre><code>try:
+    image = read_rgb(path)</code></pre><p>Try to open each file as an image.</p></div>
+<div class="row"><pre><code>except MemoryError:
+    raise</code></pre><p>If the computer is really out of memory, do not hide it. Pass it on.</p></div>
+<div class="row"><pre><code>except Exception:
+    continue</code></pre><p>Any other problem means the file is not a usable image (a text file, a broken picture, a sub-folder). <code>continue</code> skips it and moves to the next file. This is the policy for non-image files in the icon folder.</p></div>
+<div class="row"><pre><code>icons.append((image, average_color(image)))</code></pre><p>Saves the icon and its average color together. The average is worked out once here, so it is not repeated for every patch.</p></div>
+<div class="row"><pre><code>return icons</code></pre><p>Gives back the list. If it is empty, <code>main</code> will use exit code 3.</p></div></section>
+<section id="closest_icon" class="fn"><h3>closest_icon(icons, patch): pick the best icon</h3><p class="intro">Compares one patch of the source image with every icon and returns the position of the closest one.</p><div class="row"><pre><code>def closest_icon(icons, patch):
+    red, green, blue = average_color(patch)</code></pre><p>Gets the patch's average color first.</p></div>
+<div class="row"><pre><code>best_index = 0
+best_distance = float(&quot;inf&quot;)</code></pre><p>The best icon so far is the first one. <code>float("inf")</code> is infinity, so any real distance will beat it.</p></div>
+<div class="row"><pre><code>for index, (_, color) in enumerate(icons):
+    r, g, b = color</code></pre><p><code>enumerate</code> gives the position and the pair together. The <code>_</code> means "I do not need the image here", only the color.</p></div>
+<div class="row"><pre><code>distance = (r - red)**2 + (g - green)**2 + (b - blue)**2</code></pre><p>How far apart two colors are: the difference in each channel, squared, added up. There is no square root because the closest icon is the same with or without it, and skipping it is faster.</p></div>
+<div class="row"><pre><code>if distance &lt; best_distance:
+    best_index = index
+    best_distance = distance</code></pre><p>If this icon is closer, remember it. The sign is <code>&lt;</code> and not <code>&lt;=</code>, so when two icons are equally close the earlier one stays. That is the tie-breaking rule: first in sorted file name order wins.</p></div>
+<div class="row"><pre><code>return best_index</code></pre><p>Returns the position, not the image. That makes it easy to cache resized tiles by position.</p></div></section>
+<section id="build_mosaic" class="fn"><h3>build_mosaic(...): the main loop</h3><p class="intro">Cuts the source image into K by K patches, finds an icon for each one, and pastes the tile into a new blank image.</p><div class="row"><pre><code>def build_mosaic(source, icons, kernel, size, blend):</code></pre><p>Everything it needs comes in as arguments, so the function does not depend on anything outside itself.</p></div>
+<div class="row"><pre><code>columns = (source.width + kernel - 1) // kernel
+rows = (source.height + kernel - 1) // kernel</code></pre><p>Round-up division. Example: width 150 and kernel 8 gives (150 + 7) // 8 = 19 columns. The last column is a partial patch of 6 pixels. This is the left-over pixel policy: nothing is thrown away, the edge patch still gets a full tile.</p></div>
+<div class="row"><pre><code>output = Image.new(&quot;RGB&quot;, (columns * size, rows * size))</code></pre><p>A blank image for the result. Its size is always a whole number of tiles, so width and height are positive multiples of <code>icon_size</code>. That is exactly what the automated check tests.</p></div>
+<div class="row"><pre><code>tile_size = (size, size)
+resized = {}</code></pre><p>Tiles are squares. <code>resized</code> is a dictionary used as a cache: icon position goes in, the resized tile comes out.</p></div>
+<div class="row"><pre><code>for row in range(rows):
+    top = row * kernel
+    for column in range(columns):
+        left = column * kernel</code></pre><p>Two loops walk across the image row by row. <code>top</code> and <code>left</code> are the pixel position of the corner of the current patch.</p></div>
+<div class="row"><pre><code>right = min(left + kernel, source.width)
+bottom = min(top + kernel, source.height)</code></pre><p><code>min</code> stops the patch at the edge of the image, so edge patches are smaller and never read outside the picture.</p></div>
+<div class="row"><pre><code>patch = source.crop((left, top, right, bottom))</code></pre><p>Cuts the patch out of the source image.</p></div>
+<div class="row"><pre><code>index = closest_icon(icons, patch)</code></pre><p>Asks which icon matches this patch.</p></div>
+<div class="row"><pre><code>if index not in resized:
+    resized[index] = icons[index][0].resize(tile_size, Image.Resampling.LANCZOS)</code></pre><p>Resizes an icon only the first time it is needed, then remembers it. A mosaic uses the same icon many times, so this saves a lot of work. LANCZOS is a good quality resize method.</p></div>
+<div class="row"><pre><code>tile = resized[index]</code></pre><p>Takes the ready tile from the cache.</p></div>
+<div class="row"><pre><code>if blend:
+    detail = patch.resize(tile_size, Image.Resampling.LANCZOS)
+    tile = Image.blend(tile, detail, blend)</code></pre><p><b>The improvement.</b> If a blend amount was given, the original patch is resized to tile size and mixed with the icon. <code>Image.blend(a, b, 0.35)</code> gives 65% icon and 35% original, so details like the sun and the hills show through. If blend is 0, this whole block is skipped.</p></div>
+<div class="row"><pre><code>output.paste(tile, (column * size, row * size))</code></pre><p>Puts the tile in its place in the output image. Tile positions are column and row times <code>icon_size</code>.</p></div>
+<div class="row"><pre><code>return output</code></pre><p>Gives back the finished mosaic. Nothing is saved yet. Saving is a separate job.</p></div></section>
+<section id="save_mosaic" class="fn"><h3>save_mosaic(image, path): write the file safely</h3><p class="intro">The spec says on any failure the program must write nothing, or clean up anything half written. This function is built around that rule.</p><div class="row"><pre><code>image_format = Image.registered_extensions().get(path.suffix.lower(), &quot;PNG&quot;)</code></pre><p>Looks at the file ending (<code>.jpg</code>, <code>.png</code> and so on) and finds the matching format name. If the ending is unknown, it saves as PNG so the output is still a valid image.</p></div>
+<div class="row"><pre><code>if path.exists() and not path.is_file():
+    raise OSError(&quot;Expected an output file path&quot;)</code></pre><p>If the output path is a folder, stop here and let <code>main</code> return exit code 6.</p></div>
+<div class="row"><pre><code>with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+    temp_path = Path(temp.name)</code></pre><p>Creates a temporary file in the same folder as the output. It is the same folder so the final move is safe. If that folder does not exist, this line fails, which is exactly the "bad path" case for exit code 6.</p></div>
+<div class="row"><pre><code>try:
+    image.save(temp, format=image_format)
+    temp.close()
+    os.replace(temp_path, path)</code></pre><p>Writes the image into the temp file, closes it, then renames it to the real output name in one step. Because of this, the output file is either complete or not there at all.</p></div>
+<div class="row"><pre><code>finally:
+    temp.close()
+    temp_path.unlink(missing_ok=True)</code></pre><p><code>finally</code> always runs. If anything went wrong, the temp file is deleted. If the rename worked, the temp name no longer exists, and <code>missing_ok=True</code> stops that from being an error.</p></div></section>
+<section id="positive_integer" class="fn"><h3>positive_integer(text): strict number check</h3><p class="intro">Used for kernel_size and icon_size. Command-line arguments always arrive as text, so they have to be checked and converted.</p><div class="row"><pre><code>def positive_integer(text):</code></pre><p>Takes the text and returns a real whole number, or raises an error.</p></div>
+<div class="row"><pre><code>if not re.fullmatch(r&quot;\+?[0-9]+&quot;, text) or int(text) &lt;= 0:</code></pre><p>The pattern allows an optional <code>+</code> and then digits only. That rejects <code>abc</code>, <code>2.5</code> and <code>-5</code>. Plain <code>int()</code> would accept odd things like spaces or <code>1_0</code>. The second part rejects zero. Because of <code>or</code>, <code>int(text)</code> only runs when the text is already all digits.</p></div>
+<div class="row"><pre><code>raise ValueError(&quot;Expected a positive integer&quot;)</code></pre><p>Any bad value stops here with a clear message.</p></div>
+<div class="row"><pre><code>return int(text)</code></pre><p>Good value. Convert to a number and give it back.</p></div></section>
+<section id="main" class="fn"><h3>main(args): arguments and exit codes</h3><p class="intro">This is where the command-line contract from spec section 3 is handled. The trick is one variable, <code>code</code>, that always holds the exit code for whatever step is running right now.</p><div class="row"><pre><code>def main(args):
+    usage = &quot;Usage: mosaic_theerapat.py SOURCE ICONS K I OUTPUT [--blend FRACTION]&quot;</code></pre><p>A usage message, kept in one place so it can be printed in two spots.</p></div>
+<div class="row"><pre><code>if args == [&quot;--help&quot;]:
+    print(usage)
+    return 0</code></pre><p>Typing <code>--help</code> shows the usage and exits with 0.</p></div>
+<div class="row"><pre><code>code = 4</code></pre><p>If anything fails before the next step is reached, it is a bad argument, so 4 is the starting code.</p></div>
+<div class="row"><pre><code>try:
+    blend = 0.0</code></pre><p>Everything risky goes inside <code>try</code>. Blend starts at 0, which means "off".</p></div>
+<div class="row"><pre><code>if len(args) == 7 and args[5] == &quot;--blend&quot;:
+    blend = float(args[6])
+    if not 0 &lt;= blend &lt;= 1:
+        raise ValueError(&quot;Blend must be between 0 and 1&quot;)
+    args = args[:5]</code></pre><p>The optional improvement: two extra arguments at the end. It reads the number, checks it is from 0 to 1, then cuts the list back to the normal five. After this, the rest of the code does not need to know the improvement exists.</p></div>
+<div class="row"><pre><code>if len(args) != 5:
+    raise ValueError(usage)</code></pre><p>Wrong number of arguments. The spec has no exit code for this case, so it uses 4 and prints the usage.</p></div>
+<div class="row"><pre><code>source_path, icon_folder, kernel_text, icon_text, output_path = args</code></pre><p>Unpacks the five arguments into named variables. Names like these are what the "meaningful names" mark looks for.</p></div>
+<div class="row"><pre><code>kernel = positive_integer(kernel_text)
+code = 5
+size = positive_integer(icon_text)</code></pre><p>Checks kernel_size while <code>code</code> is still 4. Then <code>code</code> becomes 5 and icon_size is checked. A failure now exits with 5.</p></div>
+<div class="row"><pre><code>code = 1
+source = read_rgb(Path(source_path))</code></pre><p><code>code</code> becomes 1 and the source image is opened. Missing file, folder or broken image all end up as 1.</p></div>
+<div class="row"><pre><code>code = 2
+icons = load_icons(Path(icon_folder))</code></pre><p><code>code</code> becomes 2 and the icon folder is read. A missing folder, or a path that is a file, ends up as 2.</p></div>
+<div class="row"><pre><code>if not icons:
+    code = 3
+    raise ValueError(&quot;Icon folder contains no usable images&quot;)</code></pre><p>The folder was fine but nothing in it was an image. Set <code>code</code> to 3 and raise.</p></div>
+<div class="row"><pre><code>code = 6
+output = build_mosaic(source, icons, kernel, size, blend)
+save_mosaic(output, Path(output_path))</code></pre><p>Everything left (building and saving) uses 6, because the only thing still able to fail is creating the output.</p></div>
+<div class="row"><pre><code>except Exception as error:
+    print(error, file=sys.stderr)
+    return code</code></pre><p>Catches every error from the whole block, prints the message to stderr, and returns whatever <code>code</code> was at that moment. This is why the program can never show an uncaught exception.</p></div>
+<div class="row"><pre><code>return 0</code></pre><p>No error happened, so success.</p></div></section>
+<section id="entry" class="fn"><h3>The last two lines</h3><p class="intro">These make the file work as a command-line program.</p><div class="row"><pre><code>if __name__ == &quot;__main__&quot;:</code></pre><p>True only when the file is run directly (<code>python3 mosaic_theerapat.py ...</code>). It stays false if another file imports this one, which is useful for testing.</p></div>
+<div class="row"><pre><code>sys.exit(main(sys.argv[1:]))</code></pre><p><code>sys.argv[0]</code> is the script name, so <code>[1:]</code> keeps only the arguments you typed. <code>main</code> returns a number and <code>sys.exit</code> turns it into the exit code that the grader reads.</p></div></section>
+
+<h2 id="codes">5. Exit codes at a glance</h2>
+<div class="scroll"><table>
+  <tr><th>Code</th><th>Meaning</th><th>Where it comes from</th></tr>
+  <tr><td><b>0</b></td><td>Success, output file written</td><td>run 1 and 2</td></tr><tr><td><b>1</b></td><td>Source image missing or not a readable image</td><td><code>read_rgb</code> on the source</td></tr><tr><td><b>2</b></td><td>Icon folder missing or not a folder</td><td><code>load_icons</code> cannot list it</td></tr><tr><td><b>3</b></td><td>Icon folder has no usable images</td><td><code>if not icons</code></td></tr><tr><td><b>4</b></td><td>kernel_size is not a positive integer</td><td>also used for wrong argument count</td></tr><tr><td><b>5</b></td><td>icon_size is not a positive integer</td><td>checked right after kernel_size</td></tr><tr><td><b>6</b></td><td>Output path cannot be created</td><td>temp file or save fails</td></tr>
+</table></div>
+
+<h2 id="honest">6. Honest notes</h2>
+<div class="cards">
+  <div class="card"><h4>The reflection is made up</h4><p>You asked me to make it up, so the 5 sentences in the header are written to say the time capsule was pretty good. Change them so they match what your real Session 1 capsule said, because you may be asked about it.</p></div>
+  <div class="card"><h4>It is slow on big inputs</h4><p><code>average_color</code> uses plain Python loops and every patch is compared with every icon. A big photo with a small kernel_size can take a long time. This is the biggest issue the reflection mentions.</p></div>
+  <div class="card"><h4>Two small catches</h4><p>If Pillow is not installed, <code>sys.exit</code> with text gives exit code 1. And the output file keeps the temp file's private permissions (owner only) on Linux and Mac.</p></div>
+  <div class="card"><h4>Who wrote what</h4><p>The logic is the code you pasted in. I only changed the header comment and the file name in the usage text, then ran and tested it and wrote this lesson. For the interview, be able to explain each part in your own words. The improvement is the part to know best.</p></div>
+</div>
+
+<footer>Files: <code>theerapatmosaic.py</code> (your pasted code, unchanged), <code>mosaic_theerapat.py</code> (the one to hand in), and the <code>demo</code> folder.</footer>
+</div>
+
+<script>
+const EVENTS = [["note", "# 1) Normal run: 8 pixel patches, 16 pixel tiles"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/icons 8 16 demo/mosaic_plain.png"], ["cmd", "echo $?"], ["code", "0"], ["note", "# 2) Same run with my improvement, --blend 0.35"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/icons 8 16 demo/mosaic_blend.png --blend 0.35"], ["cmd", "echo $?"], ["code", "0"], ["note", "# 3) Exit code 1: source image is missing"], ["cmd", "python3 mosaic_theerapat.py demo/nope.png demo/icons 8 16 demo/o1.png"], ["err", "Expected a regular image file"], ["cmd", "echo $?"], ["code", "1"], ["note", "# Exit code 1 again: the file exists but is not an image"], ["cmd", "python3 mosaic_theerapat.py demo/broken.png demo/icons 8 16 demo/o1.png"], ["err", "cannot identify image file 'demo/broken.png'"], ["cmd", "echo $?"], ["code", "1"], ["note", "# 4) Exit code 2: icon folder is missing"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/nope_folder 8 16 demo/o2.png"], ["err", "[Errno 2] No such file or directory: 'demo/nope_folder'"], ["cmd", "echo $?"], ["code", "2"], ["note", "# Exit code 2 again: icon folder path is a file"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/source.png 8 16 demo/o2.png"], ["err", "[Errno 20] Not a directory: 'demo/source.png'"], ["cmd", "echo $?"], ["code", "2"], ["note", "# 5) Exit code 3: folder exists but has no images"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/empty_icons 8 16 demo/o3.png"], ["err", "Icon folder contains no usable images"], ["cmd", "echo $?"], ["code", "3"], ["note", "# 6) Exit code 4: kernel_size is not a positive integer"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/icons abc 20 demo/o4.png"], ["err", "Expected a positive integer"], ["cmd", "echo $?"], ["code", "4"], ["note", "# Exit code 4 again: zero"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/icons 0 20 demo/o4.png"], ["err", "Expected a positive integer"], ["cmd", "echo $?"], ["code", "4"], ["note", "# Exit code 4 again: a decimal"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/icons 2.5 20 demo/o4.png"], ["err", "Expected a positive integer"], ["cmd", "echo $?"], ["code", "4"], ["note", "# 7) Exit code 5: icon_size is not a positive integer"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/icons 8 big demo/o5.png"], ["err", "Expected a positive integer"], ["cmd", "echo $?"], ["code", "5"], ["note", "# 8) Exit code 6: output path cannot be created"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/icons 8 16 /no/such/dir/o6.png"], ["err", "[Errno 2] No such file or directory: '/no/such/dir/tmp7qir3gb5'"], ["cmd", "echo $?"], ["code", "6"], ["note", "# 9) Wrong number of arguments (the spec has no code for this, so I use 4)"], ["cmd", "python3 mosaic_theerapat.py demo/source.png demo/icons 8"], ["err", "Usage: mosaic_theerapat.py SOURCE ICONS K I OUTPUT [--blend FRACTION]"], ["cmd", "echo $?"], ["code", "4"], ["note", "# Check the result: size of the mosaics, and no leftover files from failed runs"], ["cmd", "python3 -c \"from PIL import Image; print(Image.open('demo/mosaic_plain.png').size)\""], ["out", "(304, 224)"], ["cmd", "ls demo"], ["out", "broken.png  empty_icons  icons  mosaic_blend.png  mosaic_plain.png  source.png"]];
+const screen = document.getElementById('screen');
+const playBtn = document.getElementById('play');
+const speedBtn = document.getElementById('speed');
+const speeds = [1, 2, 4];
+let speedIdx = 0, paused = false, token = 0, skipping = false;
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function wait(ms) {
+  if (skipping) return;
+  const end = Date.now() + ms / speeds[speedIdx];
+  while (Date.now() < end || paused) {
+    if (skipping) return;
+    await sleep(20);
+    if (paused) { /* hold the clock while paused */ }
+  }
+}
+function line(cls) {
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  screen.appendChild(d);
+  return d;
+}
+function scrollDown() { screen.scrollTop = screen.scrollHeight; }
+
+async function play() {
+  const my = ++token;
+  skipping = false;
+  screen.textContent = '';
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) skipping = true;
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  for (const [kind, text] of EVENTS) {
+    if (my !== token) return;
+    if (kind === 'note') {
+      const d = line('note'); d.textContent = text;
+      await wait(450);
+    } else if (kind === 'cmd') {
+      const d = line();
+      const p = document.createElement('span'); p.className = 'prompt'; p.textContent = '$ ';
+      const t = document.createElement('span');
+      d.append(p, t, cursor);
+      for (const ch of text) {
+        if (my !== token) return;
+        t.textContent += ch;
+        await wait(text.length > 60 ? 8 : 22);
+      }
+      await wait(250);
+      cursor.remove();
+    } else {
+      const d = line(kind === 'err' ? 'err' : kind === 'code' ? (text === '0' ? 'ok' : 'bad') : '');
+      d.textContent = text;
+      await wait(kind === 'code' ? 500 : 120);
+    }
+    scrollDown();
+  }
+  if (my === token) {
+    const d = line(); const p = document.createElement('span'); p.className = 'prompt'; p.textContent = '$ ';
+    d.append(p, cursor); scrollDown();
+    playBtn.textContent = 'Play again';
+    playBtn.dataset.done = '1';
+  }
+}
+playBtn.addEventListener('click', () => {
+  if (playBtn.dataset.done) { playBtn.dataset.done = ''; paused = false; playBtn.textContent = 'Pause'; play(); return; }
+  paused = !paused;
+  playBtn.textContent = paused ? 'Resume' : 'Pause';
+});
+speedBtn.addEventListener('click', () => {
+  speedIdx = (speedIdx + 1) % speeds.length;
+  speedBtn.textContent = 'Speed ' + speeds[speedIdx] + 'x';
+});
+document.getElementById('skip').addEventListener('click', () => { paused = false; playBtn.textContent = 'Pause'; skipping = true; });
+document.getElementById('restart').addEventListener('click', () => { paused = false; playBtn.dataset.done = ''; playBtn.textContent = 'Pause'; play(); });
+play();
+</script>
+</body>
+</html>
