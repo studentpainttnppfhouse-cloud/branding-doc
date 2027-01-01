@@ -22,4 +22,4 @@ await Promise.all(Array.from({length:stills?1:4},async()=>{
 await b.close();srv.close();
 if(!stills&&bad){console.error('module errors, not encoding');process.exit(1)}
 if(!stills){const au=path.join(here,'audio.wav');
-  execFileSync('ffmpeg',['-v','error','-y','-framerate','24','-i',out+'/f%04d.png',...(fs.existsSync(au)?['-i',au,'-c:a','aac','-b:a','192k']:[]),'-vf','scale=out_color_matrix=bt709','-c:v','libx264','-crf','16','-preset','slow','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-t','12','-movflags','+faststart',path.join(here,'hny2027_final_v1.mp4')],{stdio:'inherit'});}
+  execFileSync('ffmpeg',['-v','error','-y','-framerate','24','-i',out+'/f%04d.png',...(fs.existsSync(au)?['-i',au,'-c:a','aac','-b:a','192k']:[]),'-vf','scale=out_color_matrix=bt709','-c:v','libx264','-crf','16','-preset','slow','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-t','12','-movflags','+faststart',path.join(here,'hny2027_final_v2.mp4')],{stdio:'inherit'});}

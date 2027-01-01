@@ -9,7 +9,7 @@ const scene=new THREE.Scene();scene.background=new THREE.Color('#0B1B2E');
 const camera=new THREE.PerspectiveCamera(2*Math.atan(H/200/CAM_Z)*180/Math.PI,W/H,1,80);camera.position.z=CAM_Z;
 const ctx={scene,camera,renderer,fonts:{title:'../fonts/Fredoka.ttf',thai:'../fonts/Mali-Bold.ttf'}};
 const mods=[];
-for(const n of ['lights','world','cup','elephant','title','particles','overlay']){
+for(const n of ['lights','world','cup','bird','title','particles','overlay']){
   if(only&&!only.includes(n))continue;
   try{mods.push(await (await import(`./${n}.js`)).create(ctx));}
   catch(e){console.error('MODULE '+n+': '+(e.stack||e));}

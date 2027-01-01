@@ -43,12 +43,13 @@ export async function create({scene}){
   const ribB=canvasTex(1024,256,(g,w,h)=>{for(let x=0;x<w;x++){const v=Math.round(128+100*Math.sin(x/w*Math.PI*2*16));g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(x,0,1,h)}g.fillStyle='#b4b4b4';},false);ribB.wrapS=THREE.RepeatWrapping;ribB.repeat.set(7,1);ribB.anisotropy=8;
   const kraft=phys({color:'#ffffff',map:kraftC,bumpMap:ribB,bumpScale:3.2,roughness:.82,sheen:.3,sheenRoughness:.6,sheenColor:new THREE.Color('#ffd9a0'),side:THREE.DoubleSide});
   mesh(slG,kraft,tilt);
-  // original emblem: puffy cream badge with a heart made of two coffee beans
-  const onCup=(g,y0,off)=>{const q=g.attributes.position;for(let i=0;i<q.count;i++){const x=q.getX(i),y=q.getY(i)+y0,z=q.getZ(i),r=rad(y)+o+off+z,a=x/(rad(y0)+o);q.setXYZ(i,Math.sin(a)*r,y,Math.cos(a)*r)}g.computeVertexNormals();return g};
-  const ey=1.98;
-  const badge=phys({color:'#fff1d6',roughness:.5,clearcoat:.3,clearcoatRoughness:.4}),beanM=phys({color:'#7b3f1d',roughness:.34,clearcoat:.6,clearcoatRoughness:.2});
-  mesh(onCup((()=>{const g=new THREE.SphereGeometry(1,48,24);g.scale(.86,.86,.13);return g})(),ey,0),badge,tilt);
-  for(const s of[-1,1]){const g=new THREE.SphereGeometry(1,40,28),q=g.attributes.position;for(let i=0;i<q.count;i++){let x=q.getX(i),y=q.getY(i),z=q.getZ(i);const c=x-.16*Math.sin(y*2.4)*s;if(z>0)z-=.5*Math.exp(-c*c*70)*Math.min(1,z*2);q.setXYZ(i,x*.27,y*.44,z*.17)}g.rotateZ(s*-.62);g.translate(s*.235,.0,.1);mesh(onCup(g,ey,.0),beanM,tilt)}
+  // round cream badge with the official logo; planar projection keeps the logo's true 4:3 proportions
+  const ey=2.02,onCup=(g,off)=>{const q=g.attributes.position;for(let i=0;i<q.count;i++){const x=q.getX(i),y=q.getY(i)+ey,z=q.getZ(i),r=rad(y)+o+off+z;q.setXYZ(i,x,y,Math.sqrt(Math.max(.01,r*r-x*x)))}g.computeVertexNormals();return g};
+  const badge=phys({color:'#fff3dc',roughness:.5,clearcoat:.3,clearcoatRoughness:.4});
+  mesh(onCup(new THREE.SphereGeometry(1,64,32,0,Math.PI).scale(1.09,1.09,.09),0),badge,tilt,false);
+  mesh(onCup(new THREE.TorusGeometry(1.06,.045,12,96),.03),green,tilt,false);
+  const lt=await new THREE.TextureLoader().loadAsync('assets/logo_plain.png');lt.colorSpace=THREE.SRGBColorSpace;lt.anisotropy=8;
+  const lm=mesh(onCup(new THREE.PlaneGeometry(1.84,1.38,32,12),.115),std({map:lt,transparent:true,roughness:.5,envMapIntensity:.6}),tilt,false,false);lm.renderOrder=1;
   // ribbon band
   const ry=4.18,rw=.62,band=sheet(160,10,(u,v)=>{const a=-u*Math.PI*2,y=ry+(v-.5)*rw,b=1-(2*v-1)**6;return[-Math.sin(a)*(rad(y)+.015+.06*b),y,Math.cos(a)*(rad(y)+.015+.06*b)]});mesh(band,satin,tilt);
   // bow: two fat loops with gathers at the knot, two tails with swallow-tail ends
@@ -62,7 +63,7 @@ export async function create({scene}){
       return[s*(x+.03),w*W*(1+.06*Math.sin(u*9))+lift,z+fold+crown*(u<.5?1:-1)]});
     if(s<0){const i=g.index.array;for(let k=0;k<i.length;k+=3){const q=i[k];i[k]=i[k+1];i[k+1]=q}g.computeVertexNormals()}
     const h=new THREE.Group();h.add(mesh(g,satin,null,true,false));bow.add(h);loops.push([h,s]);
-    const tg=sheet(14,40,(u,v)=>{const w=2*u-1,y=-v*2.0-(1-Math.abs(w))*-.26*ss(.9,1,v),W=.2+.24*ss(0,.5,v),x=s*(.12+1.12*v+.34*Math.sin(v*3.1))+w*W*.95;return[x,y+w*s*.12,.0+.13*Math.sin(v*6.2+s*.6)+.12*Math.sin(v*3.14)+.05*Math.cos(w*3+v*2)*(1-v)+.03-(.10*v)]});
+    const tg=sheet(14,40,(u,v)=>{const w=2*u-1,y=-v*1.22-(1-Math.abs(w))*-.26*ss(.9,1,v),W=.2+.24*ss(0,.5,v),x=s*(.16+1.62*v+.22*Math.sin(v*3.1))+w*W*.95;return[x,y+w*s*.12,.0+.13*Math.sin(v*6.2+s*.6)+.12*Math.sin(v*3.14)+.05*Math.cos(w*3+v*2)*(1-v)+.03-(.10*v)]});
     const th=new THREE.Group();{const q=tg.attributes.uv,cc=new Float32Array(q.count*3);for(let i=0;i<q.count;i++)cc.fill(.38+.62*ss(0,.45,q.getY(i)),i*3,i*3+3);tg.setAttribute('color',new THREE.BufferAttribute(cc,3))}th.add(mesh(tg,satinT,null,true,false));th.position.z=.02;bow.add(th);tails.push([th,s]);
   }
   const kn=new THREE.SphereGeometry(1,40,30),kq=kn.attributes.position;for(let i=0;i<kq.count;i++){const x=kq.getX(i),y=kq.getY(i),z=kq.getZ(i),b=(c,e)=>Math.sign(c)*Math.abs(c)**e;const f=1-.05*Math.cos(x*13)*(1-y*y);kq.setXYZ(i,b(x,.75)*.33*f,b(y,.8)*.37,b(z,.8)*.27*f+.2)}kn.computeVertexNormals();mesh(kn,satin,bow);
