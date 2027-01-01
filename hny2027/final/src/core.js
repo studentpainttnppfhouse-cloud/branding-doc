@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-export const W=1080,H=1350,FPS=24,DUR=12,FLOOR=-5.9,CAM_Z=30;
+export const W=1080,H=1350,FPS=24,DUR=17,FLOOR=-5.9,CAM_Z=30;
 export const px=(x,y,z=0)=>new THREE.Vector3((x-W/2)/100,(H/2-y)/100,z);
 // scale factor that makes an object at depth z look the same size (and, applied to x/y, sit at the same place) as at z=0
 export const atDepth=z=>(CAM_Z-z)/CAM_Z;

@@ -1,8 +1,9 @@
-"""Synthesises audio.wav (12.0 s, 48 kHz stereo 16-bit) with numpy only. Original tune, no samples.
+"""Synthesises audio.wav (17.0 s, 48 kHz stereo 16-bit) with numpy only. Original tune, no samples.
 
 F major, 132 BPM, light swing, bar 1 on the sunrise lift (4.5 s). Title and sticker hits fall on
 beats 4, 5, 7 and 8 (6.333, 6.80, 7.71, 8.083; within 30 ms). Lead: ranat-like
-mallet doubled by whistle and glockenspiel. Last chord on beat 14 (10.86 s).
+mallet doubled by whistle and glockenspiel. The chord on beat 14 (10.86 s) carries into a 5 s
+order-screen ending: upward whoosh, phone rings, UI taps, and a V-I close at 16.20 s.
 """
 import os
 import subprocess
@@ -10,7 +11,7 @@ import wave
 
 import numpy as np
 
-SR, DUR = 48000, 12.0
+SR, DUR = 48000, 17.0
 N = int(SR * DUR)
 BPM = 132.0
 BEAT = 60 / BPM
@@ -21,7 +22,7 @@ MAP_T = [LIFT, 6.333, 6.795, 7.705, 8.11, LIFT + 14 * BEAT]
 rng = np.random.default_rng(5271)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio.wav")
 
-BUSES = ("lead", "band", "fx")
+BUSES = ("lead", "band", "fx", "ring")
 dry = {b: np.zeros((N, 2)) for b in BUSES}
 send = {b: np.zeros((N, 2)) for b in BUSES}
 
@@ -176,7 +177,8 @@ CHORDS = {                       # ukulele voicings (low to high), bass root
 }
 # (start beat, end beat, chord); negative beats are the pick-up before the sunrise
 PROG = [(-3, -1, "Bb"), (-1, 0, "C"), (0, 2, "F"), (2, 4, "Dm"), (4, 6, "Bb"), (6, 8, "C"),
-        (8, 10, "F"), (10, 12, "Dm"), (12, 13, "Bb"), (13, 14, "C"), (14, 17, "F6/9")]
+        (8, 10, "F"), (10, 12, "Dm"), (12, 13, "Bb"), (13, 14, "C"), (14, 20, "F6/9"),
+        (20, 22, "Bb"), (22, 23, "C"), (23, 25, "F"), (25, 25.7, "C"), (25.7, 29, "F6/9")]
 # (beat, note, length in beats, velocity, on a picture hit)
 CALL = [(0, "C5", .5, .75, None), (.5, "D5", .5, .65, None), (1, "F5", .5, .9, None),
         (1.5, "F5", .5, .6, None), (2, "A5", .5, .95, None), (2.5, "G5", .5, .7, None),
@@ -190,13 +192,21 @@ ANSWER = [(9, "C6", .5, .9, None), (9.5, "A5", .5, .7, None), (10, "F5", .5, .85
           (14, "F5", 2.4, .95, None)]
 
 
+# order screen: a fresh answer to the hook, sparse under the phone rings
+OUTRO = [(16, "C5", .5, .6, None), (17, "F5", 1, .7, None),
+         (18, "A5", 1.5, .65, None), (20, "D5", .5, .8, None), (20.5, "F5", .5, .7, None),
+         (21, "F5", .5, .8, None), (21.5, "G5", .5, .7, None), (22, "G5", .5, .9, None),
+         (22.5, "A5", .5, .75, None), (23, "C6", 1, .7, None), (24, "A5", .5, .65, None),
+         (24.5, "F5", .5, .65, None), (25, "G5", .5, .85, None)]
+
+
 def chord_at(b):
     return next(c for s, e, c in PROG if s <= b < e)
 
 
 def check_harmony():
     bad = []
-    for b, n, ln, _, _ in CALL + ANSWER:
+    for b, n, ln, _, _ in CALL + ANSWER + OUTRO:
         if abs(b - round(b)) < 1e-6:
             c = chord_at(b)
             tones = {midi(x) % 12 for x in CHORDS[c][0]} | {midi(CHORDS[c][1]) % 12}
@@ -352,6 +362,114 @@ for t0 in np.sort(np.r_[8.60, rng.uniform(8.62, 9.6, 17)]):  # chocolate chips: 
     place("fx", x, t0, rng.uniform(.024, .046), rng.uniform(-.4, .4), 0.25)
 
 
+# ---------- order screen (11.0 - 17.0 s) ----------
+# The random state is restored afterwards, so everything before this section is unaffected.
+saved_state = rng.bit_generator.state
+
+for b, n, ln, v, _ in OUTRO:
+    t, m = human(bt(b), 7), midi(n)
+    place("lead", mallet(m, 0.75, v), t, 0.22 * v, -0.12, 0.18)
+    place("lead", whistle(m, ln * BEAT * 0.9, 0.5), t + 0.006, 0.042 * v, 0.16, 0.22)
+
+for nn, pan in (("F3", -.5), ("C4", .5), ("A4", -.2), ("D5", .2)):      # the chord carries upward
+    t = tt(2.3)
+    f = hz(midi(nn))
+    x = (np.sin(2 * np.pi * f * t) + np.sin(2 * np.pi * (f + .8) * t))
+    x *= np.minimum(1, t / .4) * np.clip((2.3 - t) / 1.1, 0, 1)
+    place("band", x, 10.9, 0.011, pan, 0.35)
+
+for b in (16, 17):                                           # groove creeps back
+    strum(b, "F6/9", 0.35 + 0.1 * (b - 16))
+for b in (18, 19, 20, 21, 22, 23, 24, 25):
+    strum(b, chord_at(b), 0.6, True, 0.6)
+    strum(b + .5, chord_at(b), 0.4, False, 0.4)
+for i in range(32, 51):
+    b = i / 2
+    place("band", shaker(), human(bt(b), 5), (0.022 if i % 2 else 0.015) + (0.01 if b >= 18 else 0), 0.42, 0.08)
+for b in range(18, 26):
+    if b % 2:
+        place("band", clap(), human(bt(b), 6), 0.05, -0.18, 0.22)
+    else:
+        place("band", thud(0.2, 110, 58, 20), bt(b), 0.10, 0, 0.03)
+for s0, e, root in [(18, 20, "F2"), (20, 22, "Bb1"), (22, 23, "C2"), (23, 25, "F2"), (25, 25.7, "C2")]:
+    r = midi(root) + (12 if midi(root) < midi("C2") else 0)
+    place("band", bass(r, BEAT * 1.2), bt(s0), 0.19, 0, 0.02)
+    if e - s0 == 2:
+        place("band", bass(r + 7, BEAT * .45), bt(s0 + 1.5), 0.11, 0, 0.02)
+
+# floating up to the sky: airy whoosh whose colour rises
+d = 1.05
+w = tt(d)
+u = w / d
+x = (noise(d, 350, 900) * np.clip(1 - 2 * u, 0, 1) + noise(d, 900, 2400) * (1 - np.abs(2 * u - 1))
+     + noise(d, 2400, 6000) * np.clip(2 * u - 1, 0, 1))
+x *= np.sin(np.pi * u ** 0.8) ** 1.5
+place("fx", x, 11.0, 0.10, 0, 0.35)
+
+
+def pop(t0, f0, f1, gain, pan=0.0):
+    t = tt(0.16)
+    ph = 2 * np.pi * np.cumsum(f0 + (f1 - f0) * (1 - np.exp(-t * 50))) / SR
+    place("fx", attack(np.sin(ph) * np.exp(-t * 34), .001), t0, gain, pan, 0.2)
+
+
+def tap(t0, note, gain=1.0, pan=0.0):
+    """Crisp, soft tab-bar click: a tiny tick over a short pitched body."""
+    t = tt(0.09)
+    x = np.sin(2 * np.pi * hz(midi(note)) * t) * np.exp(-t * 75) + 0.7 * noise(0.09, 1800, 4800) * np.exp(-t * 420)
+    place("fx", attack(x, .0008), t0, 0.13 * gain, pan, 0.07)
+
+
+def slide(t0, lo, hi, pan):
+    t = tt(0.14)
+    u = t / 0.14
+    x = (noise(0.14, lo, lo * 2) * (1 - u) + noise(0.14, hi, hi * 1.8) * u) * np.sin(np.pi * u) ** 1.5
+    place("fx", x, t0, 0.055, pan, 0.1)
+
+
+pop(12.10, 260, 900, 0.26)                                   # headline
+pop(12.45, 420, 1400, 0.19, -0.2)                            # phone appears
+
+
+def ringer(d=0.30):
+    """Telephone trill: A5 and C6 (both in the F chord) alternating 22 times a second."""
+    t = tt(d)
+    sw = 0.5 + 0.5 * np.tanh(4 * np.sin(2 * np.pi * 22 * t))
+    ph = 2 * np.pi * np.cumsum(hz(midi("A5")) * (1 - sw) + hz(midi("C6")) * sw) / SR
+    x = np.sin(ph) + 0.35 * np.sin(2 * ph) + 0.18 * np.sin(3 * ph)
+    return x * np.minimum(1, t / .006) * np.clip((d - t) / .03, 0, 1)
+
+
+RINGS = ((12.60, 13.35), (14.95, 15.70))
+for a, _ in RINGS:
+    for off in (0.0, 0.45):                                  # "ring - ring"
+        place("ring", ringer(), a + off, 0.095, 0.05, 0.1)
+
+for t0, note, pan in ((13.50, "C6", -.25), (13.95, "F6", .25)):      # number bars
+    slide(t0 - 0.12, 600 if note == "C6" else 900, 2000 if note == "C6" else 3000, pan)
+    tap(t0, note, 1.0, pan)
+
+slide(14.38, 900, 3200, 0.0)                                 # ribbon swish + ding
+for nn, g, pan in (("G6", 0.085, -.15), ("C7", 0.065, .2)):
+    place("fx", glock(midi(nn), 1.0), 14.50, g, pan, 0.3)
+
+tap(15.85, "G5", 1.2)                                        # call button
+place("fx", glock(midi("G6"), 0.25), 15.90, 0.06, 0, 0.15)
+place("fx", glock(midi("C7"), 0.45), 15.99, 0.07, 0, 0.2)
+
+LAST = 16.20                                                 # warm last chord and sparkle
+for j, nn in enumerate(["F4", "A4", "C5", "D5", "G5"]):
+    place("band", pluck(midi(nn), 0.8, 0.6, 2.6), LAST + 0.012 * j, 0.09, -.4 + .2 * j, 0.25)
+for j, nn in enumerate(["F5", "A5", "C6"]):
+    place("lead", mallet(midi(nn), 0.8, .7), LAST + 0.02 * j, 0.14, -.25 + .25 * j, 0.25)
+for j, nn in enumerate(["F6", "A6", "C7", "F7"]):
+    place("lead", glock(midi(nn), 0.6), LAST + 0.05 + 0.065 * j, 0.05 - .006 * j, -.45 + .3 * j, 0.4)
+place("band", bass(midi("F2"), 0.75), LAST, 0.22, 0, 0.05)
+place("band", thud(0.35, 120, 55, 12), LAST, 0.14, 0, 0.1)
+place("band", ching(0.75), LAST, 0.05, 0.25, 0.4)
+
+rng.bit_generator.state = saved_state
+
 # ---------- reverb, master ----------
 def reverb_ir():
     t = tt(0.9)
@@ -367,7 +485,7 @@ f = np.fft.rfftfreq(NFFT, 1 / SR)
 EQ = 1 / (1 + (35 / np.maximum(f, 0.1)) ** 4) / np.sqrt(1 + (f / 13000) ** 4)
 IRF = np.fft.rfft(IR, NFFT, axis=0)
 fade = np.ones(N)
-i0, i1 = int(11.15 * SR), int(11.95 * SR)
+i0, i1 = int(16.35 * SR), int(16.95 * SR)
 fade[i0:i1] = np.cos(np.linspace(0, np.pi / 2, i1 - i0)) ** 2
 fade[i1:] = 0
 fade[: int(.005 * SR)] *= np.linspace(0, 1, int(.005 * SR))
@@ -381,6 +499,12 @@ def render(bus):
 
 
 STEMS = {b: render(b) for b in BUSES}
+duck = np.ones(N)                                            # music dips 4 dB under each ring
+tl = np.arange(N) / SR
+for a, b in RINGS:
+    duck = np.minimum(duck, np.interp(tl, [a - .05, a, b, b + .12], [1, 10 ** (-4 / 20), 10 ** (-4 / 20), 1]))
+for k in ("lead", "band"):
+    STEMS[k] *= duck[:, None]
 mix = sum(STEMS.values())
 
 

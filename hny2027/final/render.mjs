@@ -11,7 +11,7 @@ await new Promise(r=>srv.once('listening',r));
 const stills=arg('t')?.split(',').map(Number),out=arg('out')||'/tmp/claude-0/s/460152507523/scratchpad/final_frames';
 const range=arg('frames')?.split('-').map(Number);
 if(!stills&&!range)fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-const jobs=stills?stills.map(t=>[t,`t${t.toFixed(2)}.png`]):Array.from({length:288},(_,i)=>[i/24,`f${String(i).padStart(4,'0')}.png`]).filter((_,i)=>!range||(i>=range[0]&&i<=range[1]));
+const jobs=stills?stills.map(t=>[t,`t${t.toFixed(2)}.png`]):Array.from({length:408},(_,i)=>[i/24,`f${String(i).padStart(4,'0')}.png`]).filter((_,i)=>!range||(i>=range[0]&&i<=range[1]));
 const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 let next=0,bad=false;
 await Promise.all(Array.from({length:stills?1:4},async()=>{
@@ -24,4 +24,4 @@ await Promise.all(Array.from({length:stills?1:4},async()=>{
 await b.close();srv.close();
 if(!stills&&bad){console.error('module errors, not encoding');process.exit(1)}
 if(!stills){const au=path.join(here,'audio.wav');
-  execFileSync('ffmpeg',['-v','error','-y','-framerate','24','-i',out+'/f%04d.png',...(fs.existsSync(au)?['-i',au,'-c:a','aac','-b:a','192k']:[]),'-vf','scale=out_color_matrix=bt709','-c:v','libx264','-crf','16','-preset','slow','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-t','12','-movflags','+faststart',path.join(here,'hny2027_final_v3.mp4')],{stdio:'inherit'});}
+  execFileSync('ffmpeg',['-v','error','-y','-framerate','24','-i',out+'/f%04d.png',...(fs.existsSync(au)?['-i',au,'-c:a','aac','-b:a','192k']:[]),'-vf','scale=out_color_matrix=bt709','-c:v','libx264','-crf','16','-preset','slow','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-t','17','-movflags','+faststart',path.join(here,'hny2027_final_v4.mp4')],{stdio:'inherit'});}
