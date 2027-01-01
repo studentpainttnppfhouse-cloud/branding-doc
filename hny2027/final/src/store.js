@@ -20,7 +20,7 @@ float morningAt(float y){return smoothstep(front-230.,front+90.,y);}
 const VERT=`
 attribute vec3 color;attribute float emit;
 varying vec3 vC,vN,vW;varying vec2 vUv;varying float vE;
-void main(){vC=color;vE=emit;vUv=uv;vN=mat3(modelMatrix)*normal;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+void main(){vC=color;vE=emit;vUv=uv;vN=mat3(modelMatrix)*normal;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vec3(0.,0.,30.)+(w.xyz-vec3(0.,0.,30.))*1.3,1.); /* pushed back along the view rays: same picture, room for the cup */}`;
 const FRAG=STORE_GLSL+`
 varying vec3 vC,vN,vW;varying vec2 vUv;varying float vE;
 uniform vec3 emitN,emitD;uniform float ao;
@@ -297,7 +297,7 @@ export async function createStore(ctx,uniforms){
     q.setAttribute('color',rep([r,g,b]));q.setAttribute('power',rep([n,d]));return q;});
   const hm=new THREE.Mesh(mergeGeometries(quads),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms,
     vertexShader:`attribute vec3 color;attribute vec2 power;varying vec3 vC;varying vec2 vUv,vP;varying float py;
-      void main(){vC=color;vUv=uv;vP=power;vec4 w=modelMatrix*vec4(position,1.);py=675.-w.y/((30.-w.z)/30.)*100.;gl_Position=projectionMatrix*viewMatrix*w;}`,
+      void main(){vC=color;vUv=uv;vP=power;vec4 w=modelMatrix*vec4(position,1.);py=675.-w.y/((30.-w.z)/30.)*100.;gl_Position=projectionMatrix*viewMatrix*vec4(vec3(0.,0.,30.)+(w.xyz-vec3(0.,0.,30.))*1.3,1.); /* pushed back along the view rays: same picture, room for the cup */}`,
     fragmentShader:STORE_GLSL+`varying vec3 vC;varying vec2 vUv,vP;varying float py;
       void main(){vec2 d=vUv*2.-1.;float k=max(0.,1.-dot(d,d));float tw=1.+.06*sin(time*4.+vUv.x*3.+gl_FragCoord.x*.05);
         gl_FragColor=vec4(vC,k*k*mix(vP.x,vP.y,morningAt(py))*tw);}`}));
