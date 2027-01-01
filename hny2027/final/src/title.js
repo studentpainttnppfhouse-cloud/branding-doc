@@ -30,7 +30,7 @@ function balloon(ch,fat,puff){
 }
 export async function create({scene,fonts}){
   const ff=new FontFace('FredokaT',`url(${fonts.title})`,{weight:'300 700'});document.fonts.add(await ff.load());
-  const Z=3,root=new THREE.Group();root.position.z=Z;root.scale.setScalar(atDepth(Z));scene.add(root);
+  const Z=3,root=new THREE.Group();/* block scaled from its top: y 241 -> 230 */const K0=.83;root.position.set(0,((675-230)-K0*(675-241))/100*atDepth(Z),Z);root.scale.setScalar(atDepth(Z)*K0);scene.add(root);
   const mat=(c,edge)=>phys({color:c,roughness:.3,clearcoat:1,clearcoatRoughness:.07,envMapIntensity:1.15},s=>{s.uniforms.uEdge={value:new THREE.Color(edge)};s.fragmentShader='uniform vec3 uEdge;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n{float f=pow(1.-clamp(normalize(vNormal).z,0.,1.),1.7);diffuseColor.rgb=mix(diffuseColor.rgb,uEdge,smoothstep(.04,.55,f)*.95);}').replace('#include <opaque_fragment>','outgoingLight*=mix(1.,.34,smoothstep(.40,.9,1.-clamp(normalize(vNormal).z,0.,1.)));{vec3 nn=normalize(vNormal);float q=dot(nn,normalize(vec3(-.42,.62,.66)));outgoingLight+=vec3(1.,.97,.92)*(.55*smoothstep(.955,.985,q)+.10*smoothstep(.6,1.,q));}\n#include <opaque_fragment>')});
   const G=mat('#0f8a42','#013a1b'),Rd=mat('#df2019','#6e040c'),Au=mat('#ff9600','#a33c00');
   const cache={},B=(c,p)=>cache[c]??=balloon(c,({e:-.013,a:-.004,p:.002})[c]??(p?.02:.012),1.35);

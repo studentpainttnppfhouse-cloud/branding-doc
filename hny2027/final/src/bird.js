@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import {prog,lerp,keys,outBack,smooth,clamp,dawn,atDepth,rng,FLOOR} from './core.js';
 import {ss,smin,smax,ell,sph,cone,surfaceNets,ao,phys,std,canvasTex,sheet,mesh,lathe,roundPts,lightBlend} from './hero_util.js';
 import {CUPZ} from './cup.js';
+import {createDrink} from './drink.js';
 // Cafe Amazon baby parrot: felt toy sculpted as one blended SDF, skinned, with the printed face projected from a canvas.
-const BL=[4.55,8.25,9.9,10.9],LAND=4.46,HOPS=[6.25,6.72,7.70];
+const BL=[4.55,8.25,9.9,10.9],LAND=4.46,HOLD=.82,HOPS=[6.25,6.72,7.70];
 const V=(...a)=>new THREE.Vector3(...a);
 // ---------------------------------------------------------------- sculpt (rest pose, feet at y=0, 1 unit = 100 px)
 const dHead=(x,y,z)=>{const X=Math.abs(x);let d=ell(x,y,z,0,3.44,0,1.44,1.22,1.24);d=smin(d,ell(X,y,z,.42,3.16,.10,1.0,.90,1.02),.35);
@@ -28,13 +29,13 @@ function pose(t){
   const pop=3.0,pe=3.45,HY=3.88;
   if(t<pe){const k=prog(t,pop,pe);s=lerp(.16,.96,outBack(k,1.25));Y=lerp(2.9,HY,outBack(k,.95));X=.2*k;z=CUPZ;const a=Math.sin(k*Math.PI);sy=1+.16*a;sx=1-.09*a;rot=-9*Math.sin(k*Math.PI*2)*(1-k*.4)}
   else if(t<4.0){const u=t-pe;s=.96;X=.2;z=CUPZ;Y=HY+.20*Math.sin(prog(t,pe,4.0)*Math.PI)**1.0;rot=5*Math.sin(u*7.5)*Math.exp(-u*1.9);const w=Math.exp(-u*7)*Math.sin(u*20);sy=1-.06*w;sx=1+.04*w}
-  else if(t<LAND){const k=prog(t,4.0,LAND);s=lerp(.96,1,k);X=.2*(1-smooth(k));z=lerp(CUPZ,0,ss(4.08,4.33,t));
+  else if(t<LAND){const k=prog(t,4.0,LAND);s=lerp(.96,HOLD,smooth(k));X=.2*(1-smooth(k));z=lerp(CUPZ,0,ss(4.08,4.33,t));
     Y=keys(t,[[4.0,HY],[4.09,HY-.26],[4.22,HY+.72,k=>1-(1-k)**2],[LAND,0,k=>k*k]]);
     sy=keys(t,[[4,1],[4.09,.86],[4.17,1.05],[4.25,.97],[LAND-.03,1.12],[LAND,1.0]]);sx=1+(1-sy)*.7;rot=5*Math.sin(k*Math.PI)}
-  else{const u=t-LAND,w=Math.exp(-u*6.6)*Math.cos(u*17),b=ss(0,.045,u);sx=1+.15*w*b;sy=1-.19*w*b;rot=-1.6*Math.exp(-u*5)*Math.sin(u*15)}
+  else{s=HOLD;const u=t-LAND,w0=Math.exp(-u*6.6)*Math.cos(u*17),w=w0<0?w0*.45:w0,b=ss(0,.045,u);sx=1+.15*w*b;sy=1-.19*w*b;rot=-1.6*Math.exp(-u*5)*Math.sin(u*15)}
   // little hop of joy for every title line
   for(const h of HOPS){const a=h-.14,u=h+.30;if(t>a&&t<h){const k=Math.sin(prog(t,a,h)*Math.PI/2);sy*=1-.065*k;sx*=1+.045*k}
-    else if(t>=h&&t<u){const k=prog(t,h,u),q=Math.sin(k*Math.PI);Y+=(h===HOPS[2]?.10:.34)*q;const r=(1-k)**5;sy*=1+.05*q-.065*r;sx*=1-.03*q+.045*r;rot+=(h===HOPS[1]?-2.4:2.4)*q}
+    else if(t>=h&&t<u){const k=prog(t,h,u),q=Math.sin(k*Math.PI);Y+=(h===HOPS[2]?.07:.16)*q;const r=(1-k)**5;sy*=1+.006*q-.065*r;sx*=1-.03*q+.045*r;rot+=(h===HOPS[1]?-2.4:2.4)*q}
     else if(t>=u){const d=t-u,w=Math.exp(-d*9)*Math.sin(d*22+1.1)*ss(0,.04,d);sy*=1-.06*w;sx*=1+.04*w}}
   const calm=1-ss(11.0,11.62,t),q=Math.sin((t-4.9)*Math.PI*1.25)*ss(4.9,5.5,t)*calm;sy*=1+.012*q;sx*=1-.007*q;
   const st=t-7.875;if(st>0){const w=Math.exp(-st*5)*Math.sin(st*15);sy*=1-.03*w;sx*=1+.02*w}
@@ -124,28 +125,9 @@ export async function create({scene}){
   const pom=(r,color,par,p,sh=6,len=.3)=>{const gg=new THREE.IcosahedronGeometry(r,4),q=gg.attributes.position;gg.setAttribute('aFur',new THREE.BufferAttribute(new Float32Array(q.count).fill(1),1));gg.setAttribute('aAO',new THREE.BufferAttribute(new Float32Array(q.count).fill(1),1));const G=new THREE.Group();for(let i=0;i<=sh;i++)mesh(gg,furMat(i/sh,r*len,false,color),G,i===0,false);G.position.set(...p);par.add(G);return G};
   for(let i=0;i<13;i++){const a=i/13*Math.PI*2+.1;if(Math.sin(a)>-.45)pom(.108+.01*Math.sin(i*5),'#fbe0b4',hat,[Math.cos(a)*.43,.02,Math.sin(a)*.43],4,.14)}
   const top=new THREE.Group();top.position.y=1.12;hat.add(top);{const gm=phys({color:'#f7c862',roughness:.5,sheen:.5,sheenColor:new THREE.Color('#fff0c0')});mesh(new THREE.SphereGeometry(.105,24,18),gm,top,false);for(let i=0;i<30;i++){const y=1-(i+.5)/15,a=i*2.39996,r=Math.sqrt(1-y*y),d=V(Math.cos(a)*r,y,Math.sin(a)*r),m=mesh(new THREE.ConeGeometry(.042,.13,8),gm,top,false,false);m.position.copy(d).multiplyScalar(.13);m.quaternion.setFromUnitVectors(V(0,1,0),d)}}
-  // ---------- iced strawberry drink
-  const ice=new THREE.Group(),IH=2.10,rC=y=>lerp(.56,.90,y/IH);at(ice,'armR',[2.08,1.66,.86]);ice.rotation.set(.06,0,-.155);
-  const iceT=canvasTex(2048,1024,(q,w,h)=>{const G=q.createLinearGradient(0,0,0,h);G.addColorStop(0,'#f7c3c6');G.addColorStop(.5,'#f5b0b6');G.addColorStop(.85,'#ef8f98');G.addColorStop(1,'#b3141f');q.fillStyle=G;q.fillRect(0,0,w,h);const r=rng(21);
-    for(let pass=0;pass<3;pass++){q.filter=`blur(${[14,7,3][pass]}px)`;for(let i=0;i<46;i++){const a=r()*w,top=r()<.55,b=top?40+r()*170:h*.55+r()*h*.42,red=r()<.62;q.fillStyle=red?`rgba(${205+r()*25|0},${28+r()*30|0},${48+r()*25|0},${.28+.4*r()})`:`rgba(255,240,238,${.35+.35*r()})`;q.beginPath();q.ellipse(a,b,40+r()*110,10+r()*30,(r()-.5)*.9,0,7);q.fill();if(red&&r()<.5){q.beginPath();q.ellipse(a+20,b+70,10+r()*16,50+r()*70,(r()-.5)*.6,0,7);q.fill()}}}
-    q.filter='blur(9px)';q.fillStyle='rgba(176,14,28,.95)';q.fillRect(0,h-64,w,70);for(let i=0;i<16;i++){q.beginPath();q.ellipse(i*w/16+r()*60,h-60,60,24+r()*36,0,0,7);q.fill()}q.filter='none';
-    for(let i=0;i<120;i++){q.fillStyle='rgba(255,255,255,.35)';q.beginPath();q.arc(r()*w,r()*h,2+r()*5,0,7);q.fill()}});iceT.wrapS=THREE.RepeatWrapping;
-  const ib=lathe(roundPts([[0,0],[.54,0,.10],[.90,IH]],8),96);{const q=ib.attributes.position,u=ib.attributes.uv;for(let i=0;i<q.count;i++)u.setY(i,clamp(q.getY(i)/IH))}
-  mesh(ib,phys({map:iceT,roughness:.22,clearcoat:1,clearcoatRoughness:.05,envMapIntensity:.8}),ice);
-  const clear=phys({color:'#ffffff',roughness:.08,clearcoat:1,transparent:true,opacity:.28,depthWrite:false});
-  const rr=new THREE.TorusGeometry(.93,.045,14,96);rr.rotateX(Math.PI/2);rr.translate(0,IH,0);mesh(rr,phys({color:'#fdf1ee',roughness:.15,clearcoat:1}),ice);
-  // cream mound: lumpy piped swirl with sauce drips sculpted in
-  const cr=rng(4),lumps=[];for(let ring=0;ring<4;ring++){const m=[11,9,6,2][ring];for(let i=0;i<m;i++){const a=(i+ring*.5)/m*Math.PI*2+cr()*.3,q=[.68,.52,.31,.08][ring];lumps.push([Math.cos(a)*q,[.12,.38,.62,.82][ring]+cr()*.05,Math.sin(a)*q,[.24,.235,.21,.17][ring]])}}
-  const drips=Array.from({length:17},(_,i)=>[i/17*Math.PI*2+cr()*.3,.12+cr()*.5,cr()*9,.030+.022*cr()]);
-  const base=(x,y,z)=>{let d=ell(x,y,z,0,.10,0,.76,.74,.76);for(const l of lumps)if(Math.abs(x-l[0])<.6&&Math.abs(z-l[2])<.6)d=smin(d,sph(x,y,z,...l),.07);return smax(d,-.02-y,.05)};
-  const sauce=(x,y,z)=>{const a=Math.atan2(z,x),q=Math.hypot(x,z);let s=0;for(const[b,lo,ph,w]of drips){let da=a-b-.22*Math.sin(y*9+ph)*.6;da=Math.atan2(Math.sin(da),Math.cos(da));const e=Math.abs(da)*Math.max(q,.12);s=Math.max(s,(1-ss(w*.75,w*1.5,e))*ss(lo-.05,lo+.03,y))}return s};
-  const cream=surfaceNets((x,y,z)=>{const d=base(x,y,z);return d<.12&&d>-.12?d-.022*sauce(x,y,z):d},[-1.0,-.08,-1.0],[1.0,1.12,1.0],.024,1.8);
-  {const q=cream.attributes.position,nn=cream.attributes.normal,cc=new Float32Array(q.count*3),a=C('#fff2e6'),b=C('#cf1522');for(let i=0;i<q.count;i++){const x=q.getX(i),y=q.getY(i),z=q.getZ(i),o=lerp(.55,1,ao(base,x,y,z,nn.getX(i),nn.getY(i),nn.getZ(i),.3));c.copy(a).lerp(b,ss(.35,.65,sauce(x,y,z)));cc.set([c.r*lerp(o,1,.25),c.g*o,c.b*o],i*3)}cream.setAttribute('color',new THREE.BufferAttribute(cc,3))}
-  const cm=mesh(cream,phys({vertexColors:true,roughness:.38,clearcoat:.45,clearcoatRoughness:.2}),ice,true,false);cm.position.y=IH;
-  {const im=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.032,0),std({color:'#ffffff',roughness:.7}),110),M=new THREE.Matrix4(),q=cream.attributes.position,r=rng(31);let j=0,tr=0;while(j<110&&tr++<4000){const i=r()*q.count|0;if(q.getY(i)<.22)continue;M.compose(V(q.getX(i),q.getY(i)+IH+.01,q.getZ(i)),new THREE.Quaternion().setFromEuler(new THREE.Euler(r()*6,r()*6,r()*6)),V(.7+r()*.8,.6+r()*.5,.7+r()*.8));im.setMatrixAt(j,M);im.setColorAt(j,C(['#f3cf95','#ffe9c6','#e2ab66','#f2dcc0'][j%4]));j++}ice.add(im)}
-  // official logo, front of the cup, true 4:3 proportions as seen by the camera
-  const lt=await new THREE.TextureLoader().loadAsync('assets/logo_plain.png');lt.colorSpace=THREE.SRGBColorSpace;lt.anisotropy=8;
-  {const w=1.34,h=w*.75,y0=1.13,lg=sheet(24,10,(u,v)=>{const x=(u-.5)*w,y=y0+(v-.5)*h,r=rC(y)+.02;return[x,y,Math.sqrt(Math.max(.05,r*r-x*x*.8))+.015]});const m=mesh(lg,std({map:lt,transparent:true,roughness:.45,envMapIntensity:.6}),ice,false,false);m.renderOrder=2;m.rotation.y=-.0}
+  // ---------- the drink (drink.js), held in the right wing
+  const hold=new THREE.Group();at(hold,'armR',[2.24,2.03,1.12]);hold.rotation.set(.11,0,-.055);hold.scale.setScalar(1.26);
+  const drink=await createDrink(hold);
   // ---------- sparkler
   const S0=V(-1.52,1.62,.60),S1=V(-2.80,4.50,.72),sd=S1.clone().sub(S0).normalize(),stick=new THREE.Group();at(stick,'hanL',[0,0,0]);
   const rod=(a,b,r,m)=>{const o=mesh(new THREE.CylinderGeometry(r,r,a.distanceTo(b),12),m,stick);o.position.copy(a).add(b).multiplyScalar(.5);o.quaternion.setFromUnitVectors(V(0,1,0),sd);return o};
@@ -158,7 +140,7 @@ export async function create({scene}){
   const halM=new THREE.ShaderMaterial({...lightBlend,uniforms:{k:{value:1},d:{value:0}},vertexShader:'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;uniform float k,d;void main(){float r=length(u),w=max(0.,1.-r);float c=exp(-r*r*240.)*1.1+exp(-r*r*40.)*.5,h=w*w*w*mix(.62,.34,d);vec3 col=vec3(1.,.95,.8)*c+vec3(1.,.62,.22)*h;float al=clamp(c+h*.9,0.,1.);col=mix(col,mix(vec3(1.,.80,.42),vec3(1.,.97,.86),clamp(c,0.,1.))*al,d);gl_FragColor=vec4(col*k,al*k*d);}'});
   const halo=new THREE.Mesh(new THREE.PlaneGeometry(3.8,3.8),halM);halo.renderOrder=19;scene.add(halo);
   const pl=new THREE.PointLight('#ffb35a',0,7,1.7);scene.add(pl);
-  const gnd=springs([['arm',2.6,.24,.3,.42,.5,.45],['han',3.3,.2,.4,.5,.6,.4],['hat',4.2,.16,.25,.25,.5,.3],['tail',2.6,.14,.8,.7,1.3,.7],['leg',2.3,.2,.6,.5,.8,.6],['head',2.9,.26,.22,.17,.35,.22]]);
+  const gnd=springs([['arm',2.6,.24,.3,.42,.5,.45],['han',3.3,.2,.4,.5,.6,.4],['hat',4.2,.16,.25,.25,.5,.3],['tail',2.6,.14,.8,.7,1.3,.7],['leg',2.3,.2,.6,.5,.8,.6],['head',2.9,.26,.22,.17,.35,.22],['slo',1.9,.10,.9,.35,1.6,.26],['jol',3.4,.13,.1,.9,.2,1]]);
   const tp=V();
   return{update(t){const on=t>=3.0;root.visible=spk.visible=halo.visible=on;pl.intensity=0;if(!on)return;
     const p=pose(t),iz=atDepth(p.z),c=p.calm,D=dawn(t);
@@ -170,6 +152,7 @@ export async function create({scene}){
     B.armR.rotation.set(-ar*.2,0,ar*.32+air*.05+w(1.9,.016,.6));
     B.legL.rotation.set(-air*.2+lg*.5,0,-air*.10-lg*.14);B.legR.rotation.set(-air*.1+lg*.5,0,air*.10+lg*.14);
     B.tail.rotation.set(0,w(4,.05),ta*.8+w(2.7,.06));hat.rotation.set(HR[0]+ha*.25,0,HR[2]+ha*.5);top.rotation.z=ha*.6;
+    drink.update(t,{slosh:gnd('slo',t)*c,jolt:gnd('jol',t)*c});
     // eyes swap to printed arcs like the reference: curved-up on landings and hops, curved-down for a blink
     let bk=0;for(const b of BL)if(b>4.6)bk=Math.max(bk,ss(b,b+.05,t)*(1-ss(b+.09,b+.17,t)));
     const sq=Math.max(ss(4.43,4.475,t)*(1-ss(4.62,4.68,t)),...HOPS.map(h=>ss(h+.01,h+.05,t)*(1-ss(h+.18,h+.24,t))));

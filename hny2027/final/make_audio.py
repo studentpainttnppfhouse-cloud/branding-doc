@@ -1,6 +1,9 @@
-"""Synthesises audio.wav (12.0 s, 48 kHz stereo) with numpy only. Original tune, no samples.
-120 BPM, beat = 0.5 s. Key D major: quiet pedal tension, bright entry at 3.0, lift at 4.5,
-hits on the title (6.333, 6.708, 7.708) and the branch sticker (8.083), warm last chord."""
+"""Synthesises audio.wav (12.0 s, 48 kHz stereo 16-bit) with numpy only. Original tune, no samples.
+
+F major, 132 BPM, light swing, bar 1 on the sunrise lift (4.5 s). Title and sticker hits fall on
+beats 4, 5, 7 and 8 (6.333, 6.80, 7.71, 8.083; within 30 ms). Lead: ranat-like
+mallet doubled by whistle and glockenspiel. Last chord on beat 14 (10.86 s).
+"""
 import os
 import subprocess
 import wave
@@ -9,9 +12,24 @@ import numpy as np
 
 SR, DUR = 48000, 12.0
 N = int(SR * DUR)
-dry = np.zeros((N, 2))
-send = np.zeros((N, 2))          # reverb send
-rng = np.random.default_rng(2027)
+BPM = 132.0
+BEAT = 60 / BPM
+LIFT = 4.5
+SWING = 0.56                      # position of the off-beat eighth inside the beat
+MAP_B = [0, 4, 5, 7, 8, 14]
+MAP_T = [LIFT, 6.333, 6.795, 7.705, 8.11, LIFT + 14 * BEAT]
+rng = np.random.default_rng(5271)
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio.wav")
+
+BUSES = ("lead", "band", "fx")
+dry = {b: np.zeros((N, 2)) for b in BUSES}
+send = {b: np.zeros((N, 2)) for b in BUSES}
+
+NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+
+
+def midi(name):
+    return NAMES.index(name[:-1]) + 12 * (int(name[-1]) + 1)
 
 
 def hz(m):
@@ -22,68 +40,40 @@ def tt(d):
     return np.arange(int(d * SR)) / SR
 
 
-def place(sig, t, gain=1.0, pan=0.0, verb=0.15):
+def bt(b):
+    """Beat number (0 = lift) to seconds, with swung off-beats. The tempo breathes slightly
+    through bar 2 so that the whole band lands on the title and sticker hits."""
+    i = np.floor(b + 1e-9)
+    f = b - i
+    if abs(f - 0.5) < 1e-6:
+        f = SWING
+    x = i + f
+    if x < 0:
+        return LIFT + x * BEAT
+    if x > 14:
+        return MAP_T[-1] + (x - 14) * BEAT
+    return float(np.interp(x, MAP_B, MAP_T))
+
+
+def human(t, ms=6):
+    return max(0.0, t + rng.normal(0, ms / 2000))
+
+
+def place(bus, sig, t, gain=1.0, pan=0.0, verb=0.12):
     i = int(round(t * SR))
     if i >= N:
         return
     s = sig[: N - i].copy()
-    f = min(len(s), int(0.004 * SR))
+    f = min(len(s), int(0.006 * SR))
     s[-f:] *= np.linspace(1, 0, f)
     a = (pan + 1) * np.pi / 4
     st = np.stack([s * np.cos(a), s * np.sin(a)], 1) * gain * 1.414
-    dry[i:i + len(s)] += st
-    send[i:i + len(s)] += st * verb
+    dry[bus][i:i + len(s)] += st
+    send[bus][i:i + len(s)] += st * verb
 
 
 def attack(x, a=0.003):
-    return x * np.minimum(1, tt(len(x) / SR)[: len(x)] / a)
-
-
-def marimba(m, d=0.9):
-    t, f = tt(d), hz(m)
-    x = (np.sin(2 * np.pi * f * t) * np.exp(-t * 6.5)
-         + 0.32 * np.sin(2 * np.pi * f * 3.93 * t) * np.exp(-t * 22)
-         + 0.08 * np.sin(2 * np.pi * f * 9.2 * t) * np.exp(-t * 60)
-         + 0.18 * np.sin(2 * np.pi * f * 2 * t) * np.exp(-t * 11))
-    return attack(x)
-
-
-def uke(m, d=0.9):
-    """Karplus-Strong plucked string."""
-    f = hz(m)
-    p = int(SR / f)
-    n = int(d * SR)
-    y = np.zeros(n + p)
-    burst = rng.uniform(-1, 1, p)
-    burst = np.convolve(burst, np.ones(5) / 5, "same")
-    y[:p] = burst - burst.mean()
-    for i in range(p, n, p):
-        prev = y[i - p:i]
-        y[i:i + p] = 0.992 * (0.5 * prev + 0.5 * np.roll(prev, 1))
-    return attack(y[:n] * np.exp(-tt(d)[:n] * 2.2), 0.002) * 1.6
-
-
-def bell(m, d=1.6):
-    t, f = tt(d), hz(m)
-    x = sum(a * np.sin(2 * np.pi * f * r * t) * np.exp(-t * k)
-            for r, a, k in [(1, 1, 3.2), (2.0, .45, 5), (3.01, .2, 8), (4.2, .12, 12)])
-    return attack(x, 0.002)
-
-
-def pad(notes, d, a=0.25, r=0.4):
-    t = tt(d)
-    x = 0
-    for m in notes:
-        f = hz(m)
-        for det in (-0.25, 0.25):
-            x = x + np.sin(2 * np.pi * (f + det) * t) + 0.18 * np.sin(2 * np.pi * 2 * (f + det) * t)
-    env = np.minimum(1, t / a) * np.minimum(1, (d - t) / r)
-    return x * env / (len(notes) * 2)
-
-
-def bass(m, d=0.45):
-    t, f = tt(d), hz(m)
-    return attack((np.sin(2 * np.pi * f * t) + 0.25 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 5), 0.005)
+    return x * np.minimum(1, np.arange(len(x)) / (a * SR))
 
 
 def noise(d, lo=20, hi=20000):
@@ -95,179 +85,308 @@ def noise(d, lo=20, hi=20000):
     return y / (np.abs(y).max() + 1e-9)
 
 
-def kick(d=0.25, f0=130, f1=48):
+# ---------- instruments ----------
+def modal(m, d, modes, click=0.0):
+    t, f = tt(d), hz(m)
+    x = np.zeros_like(t)
+    for ratio, amp, decay in modes:
+        if f * ratio < 5600:                      # nothing ringing up in the harsh region
+            x += amp * np.sin(2 * np.pi * f * ratio * t) * np.exp(-t * decay)
+    if click:
+        x += click * noise(d, 800, 3500) * np.exp(-t * 300)
+    return attack(x, 0.0025)
+
+
+def mallet(m, d=0.8, vel=1.0):
+    """Soft wooden bar (ranat / marimba): harder strikes bring up the upper modes."""
+    return modal(m, d, [(1, 1, 5.5), (2.0, 0.07, 11), (3.93, 0.28 * vel, 20),
+                        (9.6, 0.07 * vel, 55)], click=0.10 * vel)
+
+
+def glock(m, d=1.2):
+    return modal(m, d, [(1, 1, 4.2), (2.76, 0.22, 11), (5.4, 0.08, 22)])
+
+
+def ching(d=0.7):
     t = tt(d)
-    ph = 2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t * 30)) / SR
-    return attack(np.sin(ph) * np.exp(-t * 16), 0.002)
+    x = sum(a * np.sin(2 * np.pi * f * t + p) * np.exp(-t * k) for f, a, k, p in
+            [(2637, 1, 8, 0), (2651, .8, 8, 1), (3920, .55, 11, 2), (5274, .3, 16, 3)])
+    return attack(x, 0.001) / 2.2
+
+
+def whistle(m, d, scoop=0.6):
+    t = tt(d)
+    vib = 0.18 * np.sin(2 * np.pi * 5.6 * t) * np.clip((t - 0.12) / 0.15, 0, 1)
+    semis = m - scoop * np.exp(-t * 40) + vib
+    ph = 2 * np.pi * np.cumsum(hz(semis)) / SR
+    x = np.sin(ph) + 0.06 * np.sin(2 * ph) + 0.035 * noise(d, hz(m) * 0.9, hz(m) * 1.15)
+    return x * np.minimum(1, t / 0.028) * np.clip((d - t) / 0.06, 0, 1)
+
+
+def pluck(m, d=0.9, bright=0.5, decay=2.6):
+    """Karplus-Strong string with fractional-delay tuning."""
+    period = SR / hz(m)
+    p = int(period)
+    a = period - p
+    n = int(d * SR)
+    y = np.zeros(n + 2 * p + 2)
+    burst = rng.uniform(-1, 1, p + 1)
+    k = 3 + int(8 * (1 - bright))
+    burst = np.convolve(burst, np.ones(k) / k, "same")
+    y[1:p + 2] = burst - burst.mean()
+    for i in range(p + 2, n + p + 2, p):
+        y[i:i + p] = 0.996 * ((1 - a) * y[i - p:i] + a * y[i - p - 1:i - 1])
+    x = y[1:n + 1]
+    x = x / (np.abs(x[: 2 * p]).max() + 1e-9)
+    return attack(x * np.exp(-tt(d)[:n] * decay), 0.002)
+
+
+def bass(m, d=0.5):
+    t, f = tt(d), hz(m)
+    x = (np.sin(2 * np.pi * f * t) + 0.35 * np.sin(4 * np.pi * f * t) * np.exp(-t * 8)
+         + 0.12 * np.sin(6 * np.pi * f * t) * np.exp(-t * 14))
+    return attack(x * np.exp(-t * 4.2), 0.008) * np.clip((d - t) / 0.05, 0, 1)
 
 
 def shaker():
-    t = tt(0.09)
-    return noise(0.09, 5500, 11000) * np.minimum(1, t / 0.012) * np.exp(-t * 45)
+    t = tt(0.085)
+    return noise(0.085, 4500, 8500) * np.minimum(1, t / 0.016) * np.exp(-t * 48)
 
 
 def clap():
-    t = tt(0.16)
-    env = sum(np.exp(-np.maximum(t - o, 0) * 55) * (t >= o) for o in (0, 0.011, 0.023))
-    return noise(0.16, 900, 5000) * env * 0.6
+    t = tt(0.2)
+    env = sum(np.exp(-np.maximum(t - o, 0) * 60) * (t >= o) for o in (0, 0.009, 0.019, 0.028))
+    env += 0.5 * np.exp(-t * 22)
+    return noise(0.2, 800, 3800) * env * 0.45
 
 
-def wood(f=900):
-    t = tt(0.09)
-    return attack(np.sin(2 * np.pi * f * t) * np.exp(-t * 55) + noise(0.09, 1500, 6000) * np.exp(-t * 160) * .25, .001)
-
-
-def sweep(d, f0, f1, shape):
-    """Band-limited noise whose band glides from f0 to f1 (cross-faded bands)."""
-    bands = 7
+def thud(d=0.25, f0=150, f1=70, k=18):
     t = tt(d)
-    k = t / d
-    out = np.zeros(len(t))
-    for i in range(bands):
-        fc = f0 * (f1 / f0) ** (i / (bands - 1))
-        w = np.clip(1 - np.abs(k * (bands - 1) - i), 0, 1)
-        out += noise(d, fc * .7, fc * 1.4)[: len(t)] * w
-    return out * shape(k)
+    ph = 2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t * 35)) / SR
+    return attack(np.sin(ph) * np.exp(-t * k), 0.002)
 
 
-# ---------- 0-2 s: quiet plucks, rising tension ----------
-place(pad([50, 57], 2.05, a=0.8, r=0.1), 0.0, 0.10, verb=0.5)
-for i, (t, m) in enumerate([(0.0, 62), (0.5, 69), (1.0, 62), (1.25, 70), (1.5, 69), (1.75, 72)]):
-    place(uke(m, 0.7), t, 0.12 + 0.012 * i, -0.25 if i % 2 else 0.25, 0.35)
-for i, t in enumerate(np.arange(1.5, 1.99, 0.125)):
-    place(wood(700 + i * 90), t, 0.05 + 0.018 * i, 0.3 if i % 2 else -0.3, 0.2)
-place(sweep(0.55, 250, 3500, lambda k: k ** 2.5), 1.45, 0.16, verb=0.2)
-
-# cup hop: lift-off and landing thumps, plus a small squeak of effort before the burst
-place(kick(0.22, 170, 70), 1.12, 0.30, verb=0.1)
-place(kick(0.3, 130, 45), 1.40, 0.46, verb=0.12)
-place(wood(380), 1.40, 0.14)
-t = tt(0.26)
-place(attack(np.sin(2 * np.pi * np.cumsum(240 + 260 * (t / .26) ** 2) / SR) * (t / .26), .01), 1.72, 0.09)
-
-# ---------- 2.0: lid pop and whoosh ----------
-t = tt(0.2)
-place(attack(np.sin(2 * np.pi * np.cumsum(180 + 900 * np.exp(-t * -0 - ((t - .045) / .03) ** 2)) / SR) * np.exp(-t * 20), .001), 2.0, 0.55, verb=0.25)
-place(noise(0.09, 800, 9000) * np.exp(-tt(0.09) * 55), 2.0, 0.34, verb=0.35)
-place(kick(0.45, 150, 42), 2.0, 0.55)
-place(sweep(0.95, 4500, 500, lambda k: np.minimum(1, k * 12) * (1 - k) ** 1.5), 2.02, 0.28, -0.3, 0.45)
-for i, m in enumerate([74, 78, 81, 86, 90, 93]):
-    place(bell(m, 1.1), 2.08 + i * 0.065, 0.055, -0.6 + i * 0.24, 0.6)
-place(pad([50, 57, 62, 66], 1.0, a=0.15, r=0.4), 2.05, 0.11, verb=0.5)
-# elephant springs out (boing) and lands
-t = tt(0.42)
-place(attack(np.sin(2 * np.pi * np.cumsum(260 + 420 * (t / .42) ** .5 + 35 * np.sin(2 * np.pi * 17 * t)) / SR) * np.exp(-t * 6), .008), 2.98, 0.14, 0.1, 0.25)
-
-# ---------- from 3.0: the tune ----------
-CHORDS = {"D": ([62, 66, 69, 74], 38), "G": ([62, 67, 71, 74], 43), "A": ([61, 64, 69, 76], 45),
-          "Bm": ([62, 66, 71, 74], 47), "Em": ([64, 67, 71, 76], 40)}
-bars = [(3.0, "D", 1.0), (4.0, "D", .5), (4.5, "G", 1.0), (5.5, "A", .833), (6.333, "D", 1.375),
-        (7.708, "G", .375), (8.083, "Bm", .917), (9.0, "Em", .5), (9.5, "A", .5)]
-for start, name, length in bars:
-    chord, root = CHORDS[name]
-    place(pad(chord, length + 0.15, a=0.06, r=0.2), start, 0.085 if start < 4.5 else 0.105, verb=0.4)
-    place(bass(root, 0.6), start, 0.24, verb=0.03)
-
-# strummed off-beats and percussion, 120 BPM
-for i in range(28):
-    t = 3.0 + i * 0.25
-    if t >= 10.0:
-        break
-    name = [n for s, n, _ in bars if s <= t + 0.01][-1]
-    chord, root = CHORDS[name]
-    if i % 2 == 1:                                   # ukulele chick on the off-beat
-        for j, m in enumerate(chord[:3]):
-            place(uke(m, 0.35), t + j * 0.012, 0.07, 0.35, 0.15)
-    if i % 2 == 0:
-        place(kick(), t, 0.30 if i % 4 == 0 else 0.20)
-        if i % 4 == 2:
-            place(bass(root + 7), t, 0.14)
-    if i % 4 == 2 and t >= 4.5:
-        place(clap(), t, 0.16, -0.1, 0.25)
-    if t >= 4.5:
-        place(shaker(), t + 0.125, 0.07, -0.4, 0.1)
-    place(shaker(), t, 0.045 if i % 2 else 0.028, -0.4, 0.1)
-
-# melody (time, midi note, level)
-MEL = [(3.0, 74, 1), (3.25, 78, .8), (3.5, 81, 1), (3.875, 78, .7), (4.0, 79, .8), (4.25, 81, .8),
-       (4.5, 83, 1.1), (4.75, 81, .8), (5.0, 79, .9), (5.25, 83, .9), (5.5, 85, 1), (5.75, 81, .8),
-       (6.0, 83, .8), (6.167, 85, .7),
-       (6.333, 86, 1.2), (6.708, 81, 1.2), (7.0, 78, .7), (7.25, 81, .8), (7.5, 85, .8),
-       (7.708, 83, 1.2), (8.083, 86, 1.2), (8.5, 85, .8), (8.75, 83, .8),
-       (9.0, 79, .9), (9.25, 83, .9), (9.5, 81, .9), (9.75, 85, .9)]
-for t, m, v in MEL:
-    place(marimba(m), t, 0.23 * v, 0.12 * np.sin(t * 5), 0.25)
-    if t >= 4.5:
-        place(marimba(m - 12, 0.6), t + 0.006, 0.07 * v, -0.2, 0.2)
-
-# lift at 4.5: rising air with the sunrise
-place(sweep(0.9, 400, 7000, lambda k: np.sin(np.pi * k) ** 2), 4.42, 0.13, verb=0.5)
-for i, m in enumerate([67, 71, 74, 79, 83, 86, 91]):
-    place(bell(m, 1.0), 4.5 + i * 0.09, 0.045, -0.5 + i * 0.16, 0.6)
-# stall lands, bulbs tick on one by one
-place(kick(0.3, 110, 45), 5.5, 0.22)
-for i in range(14):
-    place(bell(93 + [0, 2, 4, 7, 9][i % 5], 0.22), 5.58 + i * 0.07, 0.012, -0.7 + i * 0.108, 0.5)
+# ---------- harmony and melody ----------
+CHORDS = {                       # ukulele voicings (low to high), bass root
+    "F":    (["C4", "F4", "A4", "C5"], "F2"),
+    "Dm":   (["D4", "F4", "A4", "D5"], "D2"),
+    "Bb":   (["D4", "F4", "Bb4", "D5"], "Bb1"),
+    "C":    (["C4", "E4", "G4", "C5"], "C2"),
+    "F6/9": (["C4", "F4", "A4", "D5", "G5"], "F2"),
+}
+# (start beat, end beat, chord); negative beats are the pick-up before the sunrise
+PROG = [(-3, -1, "Bb"), (-1, 0, "C"), (0, 2, "F"), (2, 4, "Dm"), (4, 6, "Bb"), (6, 8, "C"),
+        (8, 10, "F"), (10, 12, "Dm"), (12, 13, "Bb"), (13, 14, "C"), (14, 17, "F6/9")]
+# (beat, note, length in beats, velocity, on a picture hit)
+CALL = [(0, "C5", .5, .75, None), (.5, "D5", .5, .65, None), (1, "F5", .5, .9, None),
+        (1.5, "F5", .5, .6, None), (2, "A5", .5, .95, None), (2.5, "G5", .5, .7, None),
+        (3, "F5", .5, .8, None), (3.5, "D5", .5, .65, None),
+        (4, "D5", 1, 1.0, True), (5, "F5", .5, 1.0, True), (5.5, "F5", .5, .6, None),
+        (6, "G5", .5, .8, None), (6.5, "A5", .5, .7, None), (7, "C6", 1, 1.05, True),
+        (8, "A5", 1, 1.1, True)]
+ANSWER = [(9, "C6", .5, .9, None), (9.5, "A5", .5, .7, None), (10, "F5", .5, .85, None),
+          (10.5, "G5", .5, .65, None), (11, "A5", 1, .9, None), (12, "D5", .5, .8, None),
+          (12.5, "F5", .5, .7, None), (13, "G5", .5, .9, None), (13.5, "A5", .5, .7, None),
+          (14, "F5", 2.4, .95, None)]
 
 
-def hit(t, notes, strength=1.0):
-    place(kick(0.35, 160, 50), t, 0.36 * strength)
-    place(clap(), t, 0.17 * strength, 0.05, 0.4)
-    place(noise(0.7, 5000, 12000) * np.exp(-tt(0.7) * 7), t, 0.07 * strength, 0.15, 0.5)
-    for j, m in enumerate(notes):
-        place(bell(m, 1.3), t, 0.085 * strength, -0.4 + j * 0.4, 0.45)
+def chord_at(b):
+    return next(c for s, e, c in PROG if s <= b < e)
 
 
-hit(6.333, [74, 81, 86])          # Happy
-hit(6.708, [78, 81, 90])          # New Year
-hit(7.708, [79, 86, 91], 1.05)    # 2027
-hit(8.083, [83, 86, 95], 1.1)     # branch sticker
-t = tt(0.12)
-place(attack(np.sin(2 * np.pi * np.cumsum(420 + 700 * t / .12) / SR) * np.exp(-t * 22), .002), 7.875, 0.22, verb=0.3)
+def check_harmony():
+    bad = []
+    for b, n, ln, _, _ in CALL + ANSWER:
+        if abs(b - round(b)) < 1e-6:
+            c = chord_at(b)
+            tones = {midi(x) % 12 for x in CHORDS[c][0]} | {midi(CHORDS[c][1]) % 12}
+            if midi(n) % 12 not in tones:
+                bad.append((b, n, c))
+    assert not bad, f"melody clashes on strong beats: {bad}"
 
-# fireworks crackle, high left / right
-for t0, pan in [(6.02, -.75), (6.36, .75), (6.74, .7), (7.0, -.7), (7.25, -.5), (7.45, .6)]:
-    place(noise(0.12, 300, 2500) * np.exp(-tt(0.12) * 35), t0, 0.07, pan, 0.6)
-    for _ in range(26):
-        place(noise(0.012, 2500, 10000) * np.exp(-tt(0.012) * 350), t0 + 0.04 + rng.random() ** 1.6 * 0.5,
-              0.015 + rng.random() * 0.04, float(np.clip(pan + rng.uniform(-.25, .25), -1, 1)), 0.5)
 
-# ---------- warm final chord ----------
-END = 10.0
-for j, m in enumerate([50, 57, 62, 66, 69, 74]):
-    place(uke(m, 1.95), END + j * 0.028, 0.11, -0.45 + j * 0.18, 0.4)
-for j, m in enumerate([74, 78, 81, 86]):
-    place(marimba(m, 1.6), END + 0.06 + j * 0.07, 0.13, -0.3 + j * 0.2, 0.45)
-place(pad([50, 57, 62, 66, 69], 1.95, a=0.08, r=1.2), END, 0.20, verb=0.45)
-place(pad([62, 66, 69, 74], 1.95, a=0.02, r=1.0) * np.exp(-tt(1.95) * .55), END, 0.22, verb=0.4)
-place(bass(38, 1.5), END, 0.28)
-place(kick(0.35, 140, 48), END, 0.32)
-place(bell(98, 1.4), 10.5, 0.04, 0.3, 0.7)
-place(bell(93, 1.2), 10.75, 0.03, -0.3, 0.7)
+check_harmony()
+
+# ---------- night: sparse, curious mallet ----------
+for t, n, v in [(0.12, "C5", .6), (0.55, "A4", .45), (0.80, "D5", .5), (1.62, "G5", .55), (1.80, "A5", .4)]:
+    place("lead", mallet(midi(n), 1.1, v * .8), t, 0.15 * v + 0.05, rng.uniform(-.35, .35), 0.35)
+for n, pan in (("F3", -.4), ("C4", .4)):                     # soft night bed
+    t = tt(2.6)
+    f = hz(midi(n))
+    x = (np.sin(2 * np.pi * f * t) + np.sin(2 * np.pi * (f + .7) * t)) * np.minimum(1, t / .7) * np.clip((2.6 - t) / .8, 0, 1)
+    place("band", x, 0.0, 0.012, pan, 0.3)
+for i, n in enumerate(["C5", "D5", "F5", "G5", "A5"]):       # little climb after the lid pop
+    place("lead", mallet(midi(n), .6, .5), 2.28 + i * 0.135, 0.07 + 0.012 * i, -.3 + .15 * i, 0.3)
+
+# ---------- bird entry at 3.0 ----------
+for i, n in enumerate(["F5", "A5", "C6", "F6"]):
+    place("lead", glock(midi(n), 1.2), 3.0 + i * 0.045, 0.10, -.3 + .2 * i, 0.3)
+    place("lead", mallet(midi(n) - 12, .8, .9), 3.0 + i * 0.045, 0.12, -.2 + .12 * i, 0.2)
+for t, n, d in [(3.17, "C6", .2), (3.38, "D6", .14), (bt(-2), "F6", .36)]:
+    place("lead", whistle(midi(n), d, 1.5), t, 0.06, .18, 0.25)
+for b, n in [(-1.5, "C5"), (-1, "E5"), (-.5, "G5")]:         # lead-in to the lift
+    place("lead", mallet(midi(n), .6, .7), human(bt(b)), 0.17, 0, 0.2)
+
+
+# ---------- ukulele ----------
+def strum(b, name, vel, down=True, d=0.7, t=None):
+    notes = CHORDS[name][0] if down else CHORDS[name][0][::-1]
+    t0 = human(bt(b) if t is None else t, 7)
+    for j, n in enumerate(notes):
+        place("band", pluck(midi(n), d, 0.35 + 0.25 * vel, 3.4 if d < 1 else 1.9),
+              t0 + j * (0.011 if down else 0.007), 0.085 * vel * rng.uniform(.9, 1.1),
+              -0.5 + 0.08 * j, 0.14)
+
+
+for b in (-3, -2, -1):
+    strum(b, chord_at(b), 0.6 + 0.08 * (b + 3))
+for bar in range(3):                                         # island strum: D . D U . U D U
+    for off, down, v in [(0, True, 1.0), (1, True, .8), (1.5, False, .6), (2.5, False, .65),
+                         (3, True, .85), (3.5, False, .6)]:
+        b = bar * 4 + off
+        strum(b, chord_at(b), v, down, 0.6)
+    strum(bar * 4 + 2, chord_at(bar * 4 + 2), 0.75)          # make each chord change clear
+strum(12, "Bb", 1.0)
+strum(13, "C", 0.9)
+strum(13.5, "C", 0.6, False, 0.3)
+strum(14, "F6/9", 1.25, d=1.15)
+
+# ---------- bass ----------
+for s, e, c in PROG:
+    if 0 <= s < 14:
+        root = midi(CHORDS[c][1])
+        root += 12 if root < midi("C2") else 0
+        place("band", bass(root, BEAT * 1.2), human(bt(s), 4), 0.23, 0, 0.02)
+        if e - s == 2:
+            place("band", bass(root + 7, BEAT * .45), human(bt(s + 1.5), 4), 0.14, 0, 0.02)
+place("band", bass(midi("F2"), 1.1), bt(14), 0.24, 0, 0.05)
+place("band", thud(0.35, 120, 55, 12), bt(14), 0.16, 0, 0.1)
+
+# ---------- shaker, claps, soft pulse, ching ----------
+for i in range(-4, 28):                                      # eighths, building into the lift
+    b = i / 2
+    g = 0.022 if b < 0 else (0.045 if i % 2 else 0.03)
+    place("band", shaker(), human(bt(b), 5), g * rng.uniform(.8, 1.15), 0.42, 0.08)
+for b in range(0, 14):
+    if b % 2:
+        place("band", clap(), human(bt(b), 6), 0.085 * rng.uniform(.85, 1.1), -0.18, 0.22)
+    else:
+        place("band", thud(0.2, 110, 58, 20), bt(b), 0.13, 0, 0.03)
+for b in (0, 2, 10, 12):
+    place("band", ching(0.5), human(bt(b)), 0.022, 0.5, 0.3)
+
+# ---------- hook ----------
+for phrase, is_answer in ((CALL, False), (ANSWER, True)):
+    for b, n, ln, v, cue in phrase:
+        t = bt(b) if cue else human(bt(b), 8)
+        m, v2 = midi(n), v * rng.uniform(.93, 1.07)
+        place("lead", mallet(m, 1.4 if b == 14 else 0.75, v2), t, 0.25 * v2, -0.12, 0.16)
+        if ln >= 1 and b < 14:                               # ranat roll on held notes
+            for k in (1, 2, 3):
+                place("lead", mallet(m, .4, .4), t + k * BEAT / 4, 0.075 - .012 * k, -0.12, 0.16)
+        # whistle sings the hook: long notes alone, short runs joined
+        place("lead", whistle(m, min(ln * BEAT * 0.92, 1.15), 0.6 if ln >= 1 else 0.3), t + 0.006,
+              0.052 * v2 * (1.15 if is_answer else 1.0), 0.16, 0.2)
+for t, n in [(6.333, "D6"), (6.80, "F6"), (7.71, "C6"), (8.095, "A6")]:      # picture accents
+    place("lead", glock(midi(n), 1.0), t, 0.075, 0.28, 0.3)
+    place("band", clap(), t, 0.065, 0.1, 0.25)
+    place("band", ching(0.6), t, 0.032 if t < 8 else 0.055, -0.35, 0.3)
+
+# ---------- final chord sparkle ----------
+END = bt(14)
+for j, n in enumerate(["F4", "A4", "C5", "F5"]):
+    place("lead", mallet(midi(n), 1.15, .6), END + 0.05 * j, 0.09, -.35 + .22 * j, 0.25)
+for j, n in enumerate(["F6", "G6", "A6", "C7", "F7"]):
+    place("lead", glock(midi(n), 0.9), END + 0.03 + 0.075 * j, 0.052 - 0.005 * j, -.5 + .25 * j, 0.4)
+place("band", ching(1.0), END, 0.06, 0.25, 0.4)
+place("band", ching(0.7), 11.22, 0.022, -0.35, 0.4)
+
+# ---------- effects, under the music ----------
+for t, f in ((1.12, 150), (1.40, 135)):                      # cup thumps
+    place("fx", thud(0.25, f * 1.4, f * .55, 22), t, 0.18, -.1, 0.12)
+    place("fx", noise(0.06, 300, 1800) * np.exp(-tt(0.06) * 90), t, 0.07, -.1, 0.12)
+
+t = tt(0.16)                                                 # lid pop + whoosh
+place("fx", attack(np.sin(2 * np.pi * np.cumsum(320 + 900 * (1 - np.exp(-t * 45))) / SR) * np.exp(-t * 32), .001),
+      2.0, 0.20, 0, 0.25)
+w = tt(0.7)
+place("fx", noise(0.7, 500, 3500) * np.minimum(1, w / .09) * np.exp(-w * 5.5), 2.0, 0.09, 0, 0.3)
+
+t = tt(0.55)                                                 # bird boing
+fb = 230 + 170 * (1 - np.exp(-t * 14)) + 70 * np.sin(2 * np.pi * 13 * t) * np.exp(-t * 6)
+ph = 2 * np.pi * np.cumsum(fb) / SR
+place("fx", attack((np.sin(ph) + .25 * np.sin(2 * ph)) * np.exp(-t * 7), .004), 3.0, 0.085, .15, 0.15)
+
+place("fx", thud(0.22, 120, 62, 20), 4.46, 0.17, 0, 0.1)     # soft landing
+place("fx", noise(0.12, 200, 1200) * np.exp(-tt(0.12) * 35), 4.46, 0.07, 0, 0.15)
+
+# pouring: trickle noise plus bubbles whose pitch climbs as the cup fills
+P0, P1 = 4.75, 7.60
+w = tt(P1 - P0)
+env = np.minimum(1, w / .15) * np.clip((P1 - P0 - w) / .2, 0, 1)
+u = w / (P1 - P0)
+trickle = noise(P1 - P0, 600, 1500) * (1 - u) + noise(P1 - P0, 1400, 3200) * u
+place("fx", trickle * env * (0.8 + 0.2 * np.sin(2 * np.pi * 7.3 * w)), P0, 0.031, -.05, 0.1)
+for t0 in np.arange(P0, P1 - .06, 0.034):
+    u = (t0 - P0) / (P1 - P0)
+    f = 380 * 2.9 ** u * rng.uniform(.9, 1.12)
+    t = tt(0.05)
+    x = np.sin(2 * np.pi * np.cumsum(f * (1 + t * 5)) / SR) * np.sin(np.pi * t / .05) ** 2
+    surge = 1.5 if min(abs(t0 - c) for c in (6.333, 6.80)) < .08 else 1.0
+    place("fx", x, t0 + rng.uniform(0, .012), 0.02 * surge * rng.uniform(.6, 1.2), rng.uniform(-.25, .15), 0.1)
+
+# whipped cream: soft airy whoosh spiralling upward, small pop at the peak
+d = 0.85
+w = tt(d)
+u = w / d
+x = (noise(d, 500, 1600) * (1 - u) + noise(d, 1500, 4200) * u) * np.sin(np.pi * u) ** 0.8
+x *= 0.8 + 0.2 * np.sin(2 * np.pi * np.cumsum(5 + 6 * u) / SR)
+place("fx", x, 7.65, 0.085, 0, 0.2)
+t = tt(0.1)
+place("fx", attack(np.sin(2 * np.pi * np.cumsum(500 + 2500 * t) / SR) * np.exp(-t * 40)), 8.50, 0.05, 0, 0.2)
+
+for t0 in np.sort(np.r_[8.60, rng.uniform(8.62, 9.6, 17)]):  # chocolate chips: tiny tinkles
+    f = rng.uniform(3000, 5200)
+    t = tt(0.06)
+    x = attack(np.sin(2 * np.pi * f * t) * np.exp(-t * 110), .001)
+    place("fx", x, t0, rng.uniform(.024, .046), rng.uniform(-.4, .4), 0.25)
+
 
 # ---------- reverb, master ----------
-ir_t = tt(1.1)
-ir = np.stack([noise(1.1, 250, 6500) * np.exp(-ir_t * 5.5) for _ in range(2)], 1)
-ir[: int(0.012 * SR)] = 0
-ir /= np.sqrt((ir ** 2).sum(0))
-nfft = 1 << 21
-wet = np.stack([np.fft.irfft(np.fft.rfft(send[:, c], nfft) * np.fft.rfft(ir[:, c], nfft), nfft)[:N] for c in range(2)], 1)
-mix = dry + wet * 0.75
-# remove rumble
-f = np.fft.rfftfreq(nfft, 1 / SR)
-hp = 1 / (1 + (28 / np.maximum(f, 0.1)) ** 4)
-mix = np.stack([np.fft.irfft(np.fft.rfft(mix[:, c], nfft) * hp, nfft)[:N] for c in range(2)], 1)
-fade = int(0.55 * SR)
-mix[-fade:] *= (np.cos(np.linspace(0, np.pi / 2, fade)) ** 2)[:, None]
-mix[: int(.01 * SR)] *= np.linspace(0, 1, int(.01 * SR))[:, None]
+def reverb_ir():
+    t = tt(0.9)
+    ir = np.stack([noise(0.9, 300, 5000) * np.exp(-t * 7.5) for _ in range(2)], 1)
+    ir[: int(0.014 * SR)] = 0
+    return ir / np.sqrt((ir ** 2).sum(0))
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio.wav")
+
+IR = reverb_ir()
+NFFT = 1 << 20
+f = np.fft.rfftfreq(NFFT, 1 / SR)
+# rumble high-pass and a gentle top-end roll-off
+EQ = 1 / (1 + (35 / np.maximum(f, 0.1)) ** 4) / np.sqrt(1 + (f / 13000) ** 4)
+IRF = np.fft.rfft(IR, NFFT, axis=0)
+fade = np.ones(N)
+i0, i1 = int(11.15 * SR), int(11.95 * SR)
+fade[i0:i1] = np.cos(np.linspace(0, np.pi / 2, i1 - i0)) ** 2
+fade[i1:] = 0
+fade[: int(.005 * SR)] *= np.linspace(0, 1, int(.005 * SR))
+
+
+def render(bus):
+    wet = np.fft.irfft(np.fft.rfft(send[bus], NFFT, axis=0) * IRF, NFFT, axis=0)[:N]
+    x = dry[bus] + wet * 0.7
+    x = np.fft.irfft(np.fft.rfft(x, NFFT, axis=0) * EQ[:, None], NFFT, axis=0)[:N]
+    return x * fade[:, None]
+
+
+STEMS = {b: render(b) for b in BUSES}
+mix = sum(STEMS.values())
 
 
 def limit(x, ceil=0.80):
     """Look-ahead peak limiter."""
-    peak = np.abs(x).max(1)
-    need = np.minimum(1, ceil / np.maximum(peak, 1e-9))
+    need = np.minimum(1, ceil / np.maximum(np.abs(x).max(1), 1e-9))
     w = int(0.004 * SR)
     held = np.min([np.roll(need, s) for s in range(-w, w + 1, 12)], 0)
     g = np.convolve(held, np.ones(w) / w, "same")
@@ -276,11 +395,12 @@ def limit(x, ceil=0.80):
 
 def write(x):
     d = (rng.random(x.shape) - rng.random(x.shape)) / 32767      # TPDF dither
+    d[i1:] = 0
     with wave.open(OUT, "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(SR)
-        w.writeframes((np.clip(x + d, -1, 1) * 32767).astype("<i2").tobytes())
+        w.writeframes(np.round(np.clip(x + d, -1, 1) * 32767).astype("<i2").tobytes())
 
 
 def measure():
@@ -291,10 +411,10 @@ def measure():
 
 
 gain = 0.5 / np.abs(mix).max()
-for _ in range(5):
+for _ in range(6):
     write(limit(mix * gain))
     I, TP = measure()
-    if abs(I + 15) < 0.25:
+    if abs(I + 15) < 0.2:
         break
     gain *= 10 ** ((-15 - I) / 20)
 print(f"integrated {I} LUFS, true peak {TP} dBTP")
